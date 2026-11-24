@@ -1,100 +1,102 @@
-# 03 时间线与帧寻址
+> **English** | [中文](ZH-03-Timeline)
 
-## 为什么需要时间线
+# 03 Timeline & Frame Addressing
 
-传统 Manim 的 `Scene.play` 按墙钟逐帧推进，`Mobject` 原地变化。要跳到第 N 帧，必须从 0 重放——录制、预览、并行都会因此变慢。
+## Why a timeline
 
-RTM 的 `Timeline` 把“一个场景”表示成一条全局时间轴上的动画条目：
+Traditional Manim advances `Scene.play` frame by frame against the wall clock while `Mobject`s mutate in place. Jumping to frame N means replaying from 0 — which makes recording, previewing and parallel work slow.
+
+RTM's `Timeline` represents a scene as animation entries on one global time axis:
 
 ```python
 tl = Timeline(window, scene)
 tl.add(FadeIn(sq), start=0.0)
 tl.add(Transform(sq, circle), start=1.0)
 tl.finalize()
-tl.render_at(1.5)      # 直接得到 1.5s 的帧
+tl.render_at(1.5)      # the frame at 1.5s, directly
 ```
 
-前提是动画的 `interpolate(alpha)` 是 **alpha 的纯函数**：在 `begin()` 时捕获起点/终点副本，之后任意 alpha 都能重算状态。
+This requires `interpolate(alpha)` to be a **pure function of alpha**: `begin()` captures start/end copies, and any alpha can then recompute the state.
 
-## 数据结构
+## Data structure
 
 ```text
 Timeline
   _entries: [{anim, start, run_time, stateful}, ...]
-  duration: 最后一条的 start + run_time
-  _prepared: finalize() 后为 True
-  _baseline: 场景的 authored 状态快照（staggered schedule 才需要）
-  _start_snapshots: 每个动画 begin 时的状态
-  _frozen_windows: CE freeze_current_frame 的 [start, end)
+  duration: last entry's start + run_time
+  _prepared: True after finalize()
+  _baseline: snapshot of the scene's authored state (only needed for staggered schedules)
+  _start_snapshots: state when each animation began
+  _frozen_windows: [start, end) ranges from CE's freeze_current_frame
 ```
 
 ## finalize()
 
-`finalize()` 只做一次，顺序很关键：
+`finalize()` runs once, and the order matters:
 
-1. **判断是否需要 baseline**：如果条目不是全部从 0 开始（`FrameServer` / `jobs=N` 的全局时间轴），先快照 `scene.mobjects` 的完整状态。
-2. **按开始时间升序**逐条 `begin()`；每条之前先把更早的条目 advance 到自己的 start，这样链式动画（A 结束接 B）的 B 看到的是 A 的终点，而不是场景初始状态。
-3. 记录每个动画的 start snapshot，供 seek 回退到“未开始”的状态。
-4. 解析 `Wait` 的 frozen/stepped 语义，建立 `_frozen_windows`。
+1. **Decide whether a baseline is needed**: if the entries do not all start at 0 (the global timeline of `FrameServer` / `jobs=N`), snapshot the full state of `scene.mobjects` first.
+2. **`begin()` entries in ascending start order**; before each one, advance earlier entries to its start so chained animations (A ends, B begins) see A's end state rather than the scene's initial state.
+3. Record each animation's start snapshot, so a seek can restore the "not started yet" state.
+4. Resolve `Wait` frozen/stepped semantics and build `_frozen_windows`.
 
-baseline 是 #122 的修复点：`begin()` 可能调用 `interpolate(0)` 并写入不属于自己的 mobject；没有 baseline，这些写入会污染所有更早的帧。
+The baseline is the fix from #122: `begin()` may call `interpolate(0)` and write mobjects it does not own; without a baseline those writes contaminate every earlier frame.
 
 ## evaluate(t)
 
-`evaluate(t)` 只改场景状态，不绘制：
+`evaluate(t)` changes scene state only; it never draws:
 
-- **首次 / 向前**：场景已经带着上一帧的状态，只需把已开始的条目按开始时间顺序推进。
-- **向后 seek / 首次 staggered**：先恢复 baseline，再把“尚未开始”的条目恢复到它们的 start snapshot（按开始时间倒序，保证最早的那个最后写）。
-- **frozen window**：不驱动 updater；画面保持，但 `_last_t` 继续前进，窗口结束后的第一帧补上一帧 dt。
-- **updater**：`drive_animation_updaters` 先推进动画自己的副本，再插值 mobject，对齐 CE 的 `Scene.update_to_time`。
-- **finish hooks**：`finish_hooks=True` 时，条目结束后只执行一次 `finish()`，之后保持终态，避免 Blink 之类被重新插值回去。
+- **first call / forward**: the scene already carries the previous frame's state, so just advance started entries in start order.
+- **backward seek / first staggered step**: restore the baseline, then restore "not yet started" entries to their start snapshots (in reverse start order, so the earliest one writes last).
+- **frozen window**: do not drive updaters; the picture holds, but `_last_t` keeps advancing and the first frame after the window gets the previous dt.
+- **updaters**: `drive_animation_updaters` advances the animation's own copy first, then interpolates mobjects, matching CE's `Scene.update_to_time`.
+- **finish hooks**: with `finish_hooks=True`, an entry runs `finish()` once after it ends and then holds its final state, so things like `Blink` are not interpolated back.
 
 ## render_at(t)
 
 ```text
 render_at(t, readback=False)
-  ├─ evaluate(t)          # 改场景状态
-  ├─ sync(scene)          # 把状态排成 native 命令
-  ├─ tick()               # 录制命令缓冲、提交、present
-  └─ request_readback()   # 可选：在 present 前把这一帧拷到 staging buffer
+  ├─ evaluate(t)          # change scene state
+  ├─ sync(scene)          # queue that state as native commands
+  ├─ tick()               # record command buffer, submit, present
+  └─ request_readback()   # optional: copy this frame to staging before present
 ```
 
-顺序不能反：`sync` 必须先把 `t` 的状态排进队列，`tick` 才会画这一帧。早期顺序反了，`render_at(t)` 后读回的是上一帧。
+The order cannot be reversed: `sync` must queue the state for `t` before `tick` draws. An early version had it backwards, so the readback after `render_at(t)` returned the previous frame.
 
 ## frame_times(fps)
 
-`Timeline.frame_times` 按 **每个 play 的局部帧网格** 生成时间列表：
+`Timeline.frame_times` builds the time list from **each play's local frame grid**:
 
-- 同一 `start` 的条目算一组；
-- 每组用 CE 的帧数规则（`ce_frame_count`）算帧数；
-- frozen wait 按 `int()` 计帧，避免 `round(duration*fps)` 与单帧播放不一致。
+- entries with the same `start` form a group;
+- each group uses CE's frame-count rule (`ce_frame_count`);
+- frozen waits count frames with `int()`, so `round(duration*fps)` cannot disagree with single-frame playback.
 
-这样帧号在 `FramePreview`、`FrameServer`、`record_mp4`、并行 worker 里含义一致。
+This makes a frame index mean the same thing in `FramePreview`, `FrameServer`, `record_mp4` and parallel workers.
 
 ## FrameServer
 
 ```python
-fs = FrameServer(MyScene)      # 一次 construct + build_timeline
+fs = FrameServer(MyScene)      # one construct + build_timeline
 fs.render_frame(1.5)           # O(1)
-fs.grab(1.5)                   # 渲染 + 读回
+fs.grab(1.5)                   # render + read back
 fs.save_frame(1.5, "f.png")
 fs.close()
 ```
 
-`FrameServer` 默认隐藏窗口；`show_frame(t)` 才显示。`save_frame_async` 把 PNG 编码/写盘放到线程池，主线程只做 GPU 读回。
+`FrameServer` hides the window by default; `show_frame(t)` reveals it. `save_frame_async` moves PNG encoding/disk writes to a thread pool, leaving only GPU readback on the main thread.
 
-## 有状态动画
+## Stateful animations
 
-以下情况不是 alpha 的纯函数：
+The following are not pure functions of alpha:
 
-- 累积型动画（`Rotate`、`Rotating`、`SpeedModifier`、`ChangeSpeed` 等）；
-- 带自己的 updater 的动画；
-- 依赖外部状态的自定义 `interpolate_mobject`（模块级计数器、`Story.state(t)` 等）。
+- accumulative animations (`Rotate`, `Rotating`, `SpeedModifier`, `ChangeSpeed`, ...);
+- animations with their own updaters;
+- custom `interpolate_mobject` that depends on outside state (module-level counters, `Story.state(t)`, ...).
 
-`Timeline.add` 会把它们标记为 `stateful`；`strict=True` 直接拒绝。`FrameServer` 仍可运行，但任意 seek 的语义由动画自己负责。自定义动画应把状态放在 mobject 的副本里，或保证 `interpolate(alpha)` 无副作用。
+`Timeline.add` marks them `stateful`; `strict=True` rejects them outright. `FrameServer` still runs, but the semantics of an arbitrary seek are the animation's responsibility. Custom animations should keep state on a mobject copy or make `interpolate(alpha)` side-effect free.
 
-## 关键文件
+## Key files
 
-- `real_time_manim/timeline.py`：`Timeline`、`finalize`、`evaluate`、`render_at`、`frame_times`
-- `real_time_manim/frames.py`：`FrameServer`、`grab`、`save_frame`
-- `real_time_manim/window/play.py`：实时 `play` 循环
+- `real_time_manim/timeline.py`: `Timeline`, `finalize`, `evaluate`, `render_at`, `frame_times`
+- `real_time_manim/frames.py`: `FrameServer`, `grab`, `save_frame`
+- `real_time_manim/window/play.py`: the live `play` loop

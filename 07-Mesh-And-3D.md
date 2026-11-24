@@ -1,117 +1,119 @@
-# 07 网格与 3D
+> **English** | [中文](ZH-07-Mesh-And-3D)
 
-## 为什么需要 mesh
+# 07 Meshes & 3D
 
-painter 是“按提交顺序覆盖”的 2D 管线。一个自相交的曲面、一个穿过自身边缘的 rim、共面格子，光靠排序无法逐像素决定谁在前。RTM 的 mesh 路径把几何交给 GPU 深度缓冲：
+## Why meshes exist
+
+The painter is a 2D pipeline that covers in submission order. For a self-intersecting surface, a rim crossing its own edge, or coplanar grid cells, sorting alone cannot decide per pixel what is in front. RTM's mesh path hands geometry to the GPU depth buffer:
 
 ```text
-mesh（写深度）
+mesh (depth write)
   ↓
-painter（深度测试，不写深度）
+painter (depth test, no write)
   ↓
-文字 / 图片 / 2D 覆盖层
+text / images / 2D overlays
 ```
 
-## MeshBatch 的两种存储
+## Two ways to store a MeshBatch
 
-### 显式四边形
+### Explicit quads
 
 ```python
 batch = MeshBatch()
 batch.append(quads, colors)
 ```
 
-- `quads`：`(Q, 4, 3)`，四个角的世界坐标；
-- `colors`：`(Q, 4, 4)`，逐角 RGBA。
+- `quads`: `(Q, 4, 3)`, world-space positions of the four corners;
+- `colors`: `(Q, 4, 4)`, per-corner RGBA.
 
-### 唯一顶点 + 索引
+### Unique vertices + indices
 
 ```python
 batch = MeshBatch()
 batch.append_indexed(vertices, quads, colors)
 ```
 
-- `vertices`：`(N, 3)` 唯一顶点；
-- `quads`：`(Q, 4)` 整数索引；
-- 共享角点只投影一次，再按四个角 gather。
+- `vertices`: `(N, 3)` unique vertices;
+- `quads`: `(Q, 4)` integer indices;
+- shared corners are projected once, then gathered per quad.
 
-`MeshBatch.from_surface(surface)` 把普通 `Surface` 的面直接烘焙成索引 batch；`MeshMobject.from_surface(...)` 则把 mesh 变成场景 mobject，`shift/rotate/scale/.animate` 会真正移动它。
+`MeshBatch.from_surface(surface)` bakes an ordinary `Surface` into an indexed batch; `MeshMobject.from_surface(...)` turns the mesh into a scene mobject, so `shift/rotate/scale/.animate` really move it.
 
-## 原生索引提交
+## Native indexed submission
 
-最新的原生路径每四边形提交 **4 个顶点 + 6 个 uint32 索引**：
+The current native path submits **4 vertices + 6 uint32 indices** per quad:
 
 ```text
 AddMeshIndexed(vertex_count, x,y,z,rgba, index_count, indices)
 ```
 
-旧路径是 6 个展开顶点；索引路径省掉重复顶点，并把容量提高到：
+The old path submitted 6 expanded vertices; indexing removes duplicates and raises the capacity to:
 
 - `MAX_MESH_VERTS = 524,288`
-- 索引路径：`131,072` 四边形
-- 旧六顶点回退：`87,381` 四边形
+- indexed path: `131,072` quads
+- legacy six-vertex fallback: `87,381` quads
 
-`MeshGroup(*batches)` / `win.set_mesh([a, b])` 把多个独立 batch 合到帧内唯一的 native mesh，列表顺序就是绘制顺序；它改变归属和顺序，不增加总容量。
+`MeshGroup(*batches)` / `win.set_mesh([a, b])` merge independent batches into the frame's single native mesh; list order is draw order. It changes ownership and ordering, not total capacity.
 
-## 多 mesh 与场景
+## Multiple meshes and the scene
 
-- `win.set_mesh(batch)`：显式帧级 mesh，不随场景 transform 移动。
-- `MeshMobject`：场景 mobject，`sync` 会把每个 `MeshMobject`（包括嵌套）收集起来，和显式 batch 合并成帧内唯一 mesh。
-- `MeshGroup`：多个 batch 的合并体；每个 batch 仍可独立更新自己的数组。
+- `win.set_mesh(batch)`: an explicit frame-level mesh that does not follow scene transforms.
+- `MeshMobject`: a scene mobject; `sync` collects every `MeshMobject` (including nested ones) and merges them with explicit batches into the frame's single mesh.
+- `MeshGroup`: a merge of several batches; each batch can still update its arrays independently.
 
-## 受光网格
+## Lit meshes
 
-两条互斥的路径：
+Two mutually exclusive paths:
 
-### CPU 烘焙
+### CPU baking
 
 ```python
 MeshMobject.from_surface(surf, shade=True)
 ```
 
-- 烘焙 ManimCE 的两端面光照到逐角颜色；
-- 跟随几何变换和世界光源重新着色；
-- 不依赖 `win.set_mesh_light`。
+- bakes ManimCE's two-sided shading into per-corner colours;
+- re-shades as geometry moves and the world light changes;
+- does not depend on `win.set_mesh_light`.
 
-### GPU 受光
+### GPU lighting
 
 ```python
 MeshBatch.from_surface(surf, lit=True)
-# 或 MeshBatch(lit=True).append(quads, colors)
+# or MeshBatch(lit=True).append(quads, colors)
 win.set_mesh_light(ambient=0.3, diffuse=0.8, specular=0.25, shininess=24)
 ```
 
-- 顶点带法线：`x,y,z,nx,ny,nz,r,g,b,a`；
-- fragment 做 Lambert + Blinn-Phong；
-- `ambient=1, diffuse=0, specular=0` 与不受光结果逐像素一致；
-- `append_indexed(normals=...)` 支持逐顶点平滑法线 `(N,3)` 或逐角平面法线 `(Q,4,3)`。
+- vertices carry normals: `x,y,z,nx,ny,nz,r,g,b,a`;
+- the fragment stage does Lambert + Blinn-Phong;
+- `ambient=1, diffuse=0, specular=0` is pixel-identical to unlit output;
+- `append_indexed(normals=...)` accepts per-vertex smooth normals `(N,3)` or per-corner face normals `(Q,4,3)`.
 
-## 画家深度
+## Painter depth
 
-默认文字、公式、图片永远在最上面。要让一个 3D 图元被 mesh 遮挡：
+Text, math and images are always on top by default. To let a 3D primitive be occluded by meshes:
 
 ```python
 label.set_shade_in_3d(True)
 img.set_shade_in_3d(True)
 ```
 
-它的 paint unit 深度会映射到 mesh 的 `[0,1]` 深度，参与深度测试；没有标记的 2D 内容深度为 0，保持覆盖层语义。
+Its paint unit depth maps into the mesh's `[0,1]` depth range and takes part in depth testing; unmarked 2D content keeps depth 0 and the overlay semantics.
 
-## 自动深度
+## Automatic depth
 
-`RTM_AUTO_DEPTH=1` 时，`depth_mesh.py` 会尝试把“不透明、平面着色、无可见描边”的 `Surface` 根自动转到深度通道；只要有一项不满足，整帧回退到 painter，避免跨对象顺序错乱。
+With `RTM_AUTO_DEPTH=1`, `depth_mesh.py` tries to route `Surface` roots that are "opaque, flat-shaded, no visible stroke" into the depth channel; if any condition fails, the whole frame falls back to painter to avoid cross-object ordering mistakes.
 
-## 限制
+## Limits
 
-- 只支持四边形；三角形请用退化四边形，或走 `from_surface`。
-- mesh 没有逐像素透明排序；半透明共面仍按提交顺序混合。
-- 一个帧只有一份 native mesh；超出容量时 `append` 抛 `ValueError`，直接改公开数组则截断为完整四边形并给一次 `RuntimeWarning`。
-- `MeshGroup` 的逐批次所有权不改变帧预算；总四边形数仍受 `131,072` 限制。
-- `lit=True` 与 `shade=True` 不能在同一 mesh 上混用。
+- quads only; use a degenerate quad for triangles, or go through `from_surface`.
+- no per-pixel transparency sorting; translucent coplanar faces still blend in submission order.
+- one native mesh per frame; `append` raises `ValueError` past capacity, and writing the public arrays directly truncates to whole quads with a single `RuntimeWarning`.
+- `MeshGroup`'s per-batch ownership does not change the frame budget; the total is still capped at `131,072` quads.
+- `lit=True` and `shade=True` cannot be mixed on one mesh.
 
-## 关键文件
+## Key files
 
-- `real_time_manim/mesh.py`：`MeshBatch`、`MeshGroup`、`from_surface`、索引/受光构建
-- `real_time_manim/mesh_mobject.py`：`MeshMobject`、场景变换
-- `real_time_manim/window/depth_mesh.py`：`RTM_AUTO_DEPTH`
-- `native/vulkan_draw.c`、`native/platform.c`：`AddMesh*` 与 lit 管线
+- `real_time_manim/mesh.py`: `MeshBatch`, `MeshGroup`, `from_surface`, indexed/lit construction
+- `real_time_manim/mesh_mobject.py`: `MeshMobject`, scene transforms
+- `real_time_manim/window/depth_mesh.py`: `RTM_AUTO_DEPTH`
+- `native/vulkan_draw.c`, `native/platform.c`: `AddMesh*` and the lit pipeline

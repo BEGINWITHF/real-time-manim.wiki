@@ -1,103 +1,105 @@
-# 04 绘制队列与顺序
+> **English** | [中文](ZH-04-Paint-Pipeline)
 
-## sync() 不是“遍历 self.mobjects 直接画”
+# 04 Paint Queue & Ordering
 
-ManimCE 的绘制顺序不是简单的文档顺序。`MLWindow.sync(scene)` 先把“这一帧要画什么、按什么顺序画”收集成一个延迟队列，再统一 flush：
+## sync() does not simply walk self.mobjects
+
+ManimCE's paint order is not plain document order. `MLWindow.sync(scene)` first collects "what to draw this frame, and in what order" into a deferred queue, then flushes it:
 
 ```text
 sync(scene)
-  ├─ 发布 camera / background
-  ├─ 判断静态层是否可以复用
-  ├─ 展开 scene 的根 mobject
-  ├─ 按 CE 规则把每个“绘制单元”塞进 _PaintQueue
-  ├─ 提交 mesh（显式 batch + 场景里的 MeshMobject）
-  └─ queue.flush() → 发送器 → native 命令列表
+  ├─ publish camera / background
+  ├─ decide whether the static layer can be reused
+  ├─ expand the scene's root mobjects
+  ├─ push each paint unit into _PaintQueue using CE rules
+  ├─ submit meshes (explicit batches + MeshMobjects in the scene)
+  └─ queue.flush() → emitters → native command list
 ```
 
-## CE 的排序规则
+## CE ordering rules
 
-`paint_order.depth_key()` 复刻 `ThreeDCamera.get_mobjects_to_display`：
+`paint_order.depth_key()` mirrors `ThreeDCamera.get_mobjects_to_display`:
 
-- `shade_in_3d=False` 的 mobject 深度记为 `inf`（永远在 3D 内容上面）；
-- 3D 对象用 `get_z_index_reference_point()`（或 `z_index_group` 的组中心）点乘相机旋转矩阵的第三行；
-- 2D 场景没有旋转矩阵，所有深度都是 `inf`，退回文档顺序。
+- a mobject with `shade_in_3d=False` gets depth `inf` (always above 3D content);
+- 3D objects use `get_z_index_reference_point()` (or the centre of a `z_index_group`) dotted with the third row of the camera rotation matrix;
+- 2D scenes have no rotation matrix, so every depth is `inf` and document order wins.
 
-`_PaintQueue` 的排序键是四元组：
+`_PaintQueue` sorts on a four-part key:
 
 ```text
 (depth_key, z_index, family_preorder, visit_order)
 ```
 
-稳定排序保证：
+The stable sort guarantees:
 
-1. 相机深度大的（更近的）后画；
-2. 同深度按 `z_index`；
-3. 再按 CE flatten 后的 family 顺序；
-4. 最后按访问顺序。
+1. larger camera depth (closer) draws later;
+2. equal depth falls back to `z_index`;
+3. then CE's flattened family order;
+4. finally visit order.
 
-## 绘制单元
+## Paint units
 
-一个“单元”可能不是一个 mobject：
+A "unit" is not necessarily one mobject:
 
-- `Text` 可能按字形/行拆成多个单元；
-- 一个容器可能把子 mobject 拆出来，让不同根的子对象按深度交错；
-- `fixed_in_frame_mobjects` 不参与深度排序，保持屏幕坐标；
-- 平铺的 Square / Polygon 在满足条件时会走批量发送（`_send_quad_batch` / `_send_polygon_batch`）。
+- `Text` may split into several units per glyph or line;
+- a container may be split so children of different roots interleave by depth;
+- `fixed_in_frame_mobjects` skip depth sorting and stay in screen space;
+- flat Squares / Polygons use batch emission (`_send_quad_batch` / `_send_polygon_batch`) when eligible.
 
-## 发送器 → native 命令列表
+## Emitters → native command list
 
-每个单元最终调用 `render/` 里的发送器，向 native 追加一条命令：
+Each unit eventually calls an emitter in `render/`, appending one native command:
 
-| Python 发送器 | native 入口 | 命令 |
+| Python emitter | Native entry | Command |
 | --- | --- | --- |
 | rect / circle / line / ellipse | `AddRect` / `AddCircle` / ... | `CMD_*` |
 | polygon / bezier fill | `AddPolygon` / `AddBezierPath` | `CMD_POLYGON` / `CMD_BEZIER` |
 | line strip / dashed | `AddLineStripF` / `AddDashedLine` | `CMD_LINE_STRIP` / ... |
-| text glyph | 通常转成 polygon / bezier | 同上 |
+| text glyph | usually a polygon / bezier | same as above |
 | image | `AddImageQuad` | `CMD_IMAGE` |
-| mesh | `AddMesh` / `AddMeshIndexed` / `...Lit` | 独立 mesh 通道 |
+| mesh | `AddMesh` / `AddMeshIndexed` / `...Lit` | separate mesh channel |
 
-命令列表保存的是 **提交顺序**；native 回放时按顺序构建顶点，因此 painter 的“后画覆盖先画”语义被保留。
+The command list records **submission order**; native replay builds vertices in that order, preserving the painter rule that later draws cover earlier ones.
 
-## 静态层
+## The static layer
 
-如果这一帧的根都没有 updater，`play.py` 可以把“永远不会动”的根烘焙成一张纹理：
+If none of this frame's roots have updaters, `play.py` can bake the "never moves" roots into a texture:
 
-1. 在离屏目标渲染静态根；
-2. 把结果作为一张 image quad 提交；
-3. `sync` 跳过这些根的 id，只画动态内容。
+1. render the static roots into an offscreen target;
+2. submit the result as a single image quad;
+3. `sync` skips those roots' ids and draws only dynamic content.
 
-规则：
+Rules:
 
-- 场景或任一 mobject 有 updater → 禁用烘焙（updater 可能写别的对象，静态判定不可靠）；
-- 背景色/相机变化 → 静态层失效，重新烘焙；
-- 静态层是像素，不参与 mesh 深度；它按 painter 覆盖层绘制。
+- any updater in the scene or on a mobject → baking is disabled (updaters can write other objects, so the static decision is unreliable);
+- a background or camera change invalidates the layer and re-bakes it;
+- the static layer is pixels, not geometry: it does not take part in mesh depth and is drawn as a painter overlay.
 
-## mesh 与 painter 的关系
+## Meshes vs. painter
 
-native 每帧先画 mesh（写深度），再画 painter：
+Native draws meshes first (depth test + depth write), then the painter:
 
 ```text
-mesh（深度测试 + 写深度）
+mesh (depth test + write)
   ↓
-painter 图元（深度测试，不写深度）
+painter primitives (depth test, no write)
   ↓
-image / text 覆盖层
+image / text overlays
 ```
 
-- 显式 `win.set_mesh(batch)`、场景里的 `MeshMobject`、自动 `Surface` 路径都归入 mesh。
-- painter 图元默认在最上面；只有 `shade_in_3d=True` 的单元才把深度映射到 mesh 的 `[0,1]` 深度，参与遮挡。
-- 2D 文字/公式/图片的深度是 0，保持“永远在 3D 内容上面”的既有语义。
+- explicit `win.set_mesh(batch)`, `MeshMobject`s in the scene and the automatic `Surface` path all become mesh.
+- painter primitives sit on top by default; only units with `shade_in_3d=True` map their depth into the mesh's `[0,1]` range and take part in occlusion.
+- 2D text/math/images keep depth 0, preserving the "always above 3D content" semantics.
 
-## 透明与顺序
+## Transparency and order
 
-- painter 的 alpha 混合依赖提交顺序，所以队列必须稳定排序。
-- mesh 没有逐像素透明排序：相机空间深度相同的半透明面仍按提交顺序混合；需要精确排序时请拆 batch 或避免共面。
-- 静态层把一批根压成像素后，内部顺序被冻结；它只适用于确定性内容。
+- painter alpha blending depends on submission order, so the queue must sort stably.
+- meshes have no per-pixel transparency sort: translucent faces at the same camera depth still blend in submission order; split the batch or avoid coplanar faces when exact ordering matters.
+- baking a set of roots into pixels freezes their internal order; only use it for deterministic content.
 
-## 关键文件
+## Key files
 
-- `real_time_manim/window/paint_order.py`：`depth_key`、`_PaintQueue`、批处理
-- `real_time_manim/window/paint.py`：具体发送器、批量发送
-- `real_time_manim/window/core.py`：`sync`、静态层、mesh 提交
-- `real_time_manim/window/play.py`：静态层准备与 play 循环
+- `real_time_manim/window/paint_order.py`: `depth_key`, `_PaintQueue`, batching
+- `real_time_manim/window/paint.py`: concrete emitters and batch emission
+- `real_time_manim/window/core.py`: `sync`, the static layer, mesh submission
+- `real_time_manim/window/play.py`: static-layer preparation and the play loop

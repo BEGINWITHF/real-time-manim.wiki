@@ -1,20 +1,22 @@
-# RTM 运行原理
+> **English** | [中文](ZH-Home)
 
-RTM（`real-time-manim`）是 ManimCE 的 **Vulkan 实时渲染后端**，不是 Manim 的分支。它保留 ManimCE 的 `Mobject` / `Animation` 数据模型，只替换“把场景画到屏幕上”的那一层。
+# How RTM Works
 
-一条主线：
+RTM (`real-time-manim`) is a **Vulkan-accelerated real-time rendering backend for ManimCE**, not a Manim fork. It keeps ManimCE's `Mobject` / `Animation` data model and replaces only the layer that puts a scene on screen.
+
+The main path:
 
 ```text
 construct()
    │  win.play(...) / self.add(...)
    ▼
-Timeline（全局时间轴，可寻址）
+Timeline (global, seekable)
    │  evaluate(t)
    ▼
 MLWindow.sync(scene)
    │  camera / background / paint order / mesh
    ▼
-native command list（AddRect / AddPolygon / AddImageQuad / AddMesh...）
+native command list (AddRect / AddPolygon / AddImageQuad / AddMesh...)
    │  Render_DrawScene → vertex buffers
    ▼
 Vulkan render pass
@@ -23,25 +25,25 @@ Vulkan render pass
 swapchain → present / readback → ffmpeg / PNG
 ```
 
-## 板块
+## Chapters
 
-| 章节 | 讲什么 |
+| Chapter | What it covers |
 | --- | --- |
-| [01 总览与架构](01-Overview) | RTM 与 ManimCE 的关系、组件、执行模式、代码地图 |
-| [02 运行模型](02-Runtime-Model) | `Scene` 生命周期、`MLWindow`、`play()`、调度模式 |
-| [03 时间线与帧寻址](03-Timeline) | `Timeline`、`begin/evaluate/finalize`、O(1) 取任意帧 |
-| [04 绘制队列与顺序](04-Paint-Pipeline) | CE 绘制顺序、z_index、3D 深度、静态层、命令列表 |
-| [05 原生 Vulkan 层](05-Native-Layer) | swapchain、MSAA、原生管线、深度、后处理、回读 |
-| [06 录制与并行](06-Recording) | fast record、FrameServer、ffmpeg pipe、jobs、prepare |
-| [07 网格与 3D](07-Mesh-And-3D) | `MeshBatch`、`MeshMobject`、索引网格、光照、画家深度 |
-| [08 缓存、性能与边界](08-Caching-and-Limits) | 缓存层次、性能模型、硬约束、诊断 |
+| [01 Overview & Architecture](01-Overview) | RTM vs. ManimCE, components, execution modes, code map |
+| [02 Runtime Model](02-Runtime-Model) | `Scene` lifecycle, `MLWindow`, `play()`, scheduling mode |
+| [03 Timeline & Frame Addressing](03-Timeline) | `Timeline`, `begin/evaluate/finalize`, O(1) access to any frame |
+| [04 Paint Queue & Ordering](04-Paint-Pipeline) | CE paint order, `z_index`, 3D depth, static layer, command list |
+| [05 The Native Vulkan Layer](05-Native-Layer) | swapchain, MSAA, native pipelines, depth, post, readback |
+| [06 Recording & Parallelism](06-Recording) | fast record, `FrameServer`, ffmpeg pipe, `jobs=N`, `prepare()` |
+| [07 Meshes & 3D](07-Mesh-And-3D) | `MeshBatch`, `MeshMobject`, indexed meshes, lighting, painter depth |
+| [08 Caching, Performance & Limits](08-Caching-and-Limits) | cache layers, performance model, hard constraints, diagnostics |
 
-## 几个关键事实
+## Key facts
 
-- **数据模型是 ManimCE**：RTM 调用 `setup()` / `construct()` / `tear_down()`，不驱动 `Scene.render()`。
-- **输出固定 1920×1080@60**，一个进程一个 `MLWindow`。
-- **场景可寻址**：`FrameServer` 只跑一次 `construct()`，之后 `render_frame(t)` 是 O(1)。
-- **记录与渲染共用同一套绘制路径**：`fast_record_scene` 只是把读回的像素接到 ffmpeg。
-- **源码即文档**：每章末尾给出关键文件，遇到实现细节以源码为准。
+- **The data model is ManimCE**: RTM calls `setup()` / `construct()` / `tear_down()` and never drives `Scene.render()`.
+- **Output is fixed at 1920×1080@60**, with one `MLWindow` per process.
+- **Scenes are addressable**: `FrameServer` runs `construct()` once, then `render_frame(t)` is O(1).
+- **Recording shares the render path**: `fast_record_scene` simply feeds readback pixels to ffmpeg.
+- **The source is the documentation**: each chapter ends with the files that matter; when in doubt, read the code.
 
-> 安装：`pip install -U real-time-manim`。macOS 另需 `brew install molten-vk`；录制需要 `ffmpeg`。
+> Install: `pip install -U real-time-manim`. On macOS also `brew install molten-vk`; recording needs `ffmpeg`.

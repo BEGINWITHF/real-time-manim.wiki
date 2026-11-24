@@ -1,118 +1,120 @@
-# 06 录制与并行
+> **English** | [中文](ZH-06-Recording)
 
-## 三条录制路径
+# 06 Recording & Parallelism
 
-| 入口 | 窗口 | 帧来源 | 适用 |
+## Three recording paths
+
+| Entry point | Window | Frame source | Use case |
 | --- | --- | --- | --- |
-| `fast_record_scene` | 隐藏 | 每帧 GPU 读回 → ffmpeg pipe | 最快，批量渲染 |
-| `record_scene` | 可见 | 渲染线程抓当前 present 的帧 | 实时观看 / 互动 |
-| `FrameServer` + `save_frame` | 隐藏 | 按需 `render_at(t)` + PNG | 单帧、缩略图、分镜 |
+| `fast_record_scene` | hidden | per-frame GPU readback → ffmpeg pipe | fastest, batch renders |
+| `record_scene` | visible | render thread samples the presented frame | watching / interactive |
+| `FrameServer` + `save_frame` | hidden | `render_at(t)` on demand + PNG | stills, thumbnails, storyboards |
 
-三者共用 `sync → paint → tick`，所以画面一致。
+All three share `sync → paint → tick`, so the output is identical.
 
-## fast_record_scene 的流程
+## The fast_record_scene flow
 
 ```text
 fast_record_scene(SceneCls, out.mp4)
   ├─ scene_lifecycle(scene)        # setup/construct/tear_down
-  │    └─ construct() 里创建 MLWindow
-  ├─ _AutoRecord 包装 close()
+  │    └─ construct() creates the MLWindow
+  ├─ _AutoRecord wraps close()
   ├─ enable_fast_record(out, fps, hidden)
-  ├─ _run_timeline(...)            # 逐帧 evaluate + sync + tick
-  │    └─ 每帧 readback → ffmpeg stdin
-  └─ close() → _finish_fast_record() → ffmpeg 收尾
+  ├─ _run_timeline(...)            # per frame evaluate + sync + tick
+  │    └─ readback each frame → ffmpeg stdin
+  └─ close() → _finish_fast_record() → ffmpeg finalises
 ```
 
-`fast_record_scene` 的帧数来自 `Timeline.frame_times(fps)`，不是 `round(duration*fps)`；这样每个 play 的边界与单帧播放一致。
+`fast_record_scene` takes the frame count from `Timeline.frame_times(fps)`, not `round(duration*fps)`, so play boundaries match single-frame playback.
 
-`count_only=True` 只构造/计时，不写文件；`segment=(start, end)` 导出 BMP 目录而不是 MP4。
+`count_only=True` builds and times the scene without writing a file; `segment=(start, end)` exports a BMP directory instead of an MP4.
 
-## ffmpeg pipe
+## The ffmpeg pipe
 
-- 录制时打开一个 ffmpeg 子进程，像素从 staging buffer 直接写 stdin；
-- 默认 BGRA（Windows）或 BGR24（旧原生回退）；
-- 编码参数在 `window/recording.py::fast_pipe_ffmpeg_args`；
-- `ffmpeg` 必须在 `PATH`，否则会给出明确错误。
+- recording opens an ffmpeg subprocess and writes pixels from the staging buffer straight to stdin;
+- the default format is BGRA (Windows) or BGR24 (the older native fallback);
+- encoder arguments live in `window/recording.py::fast_pipe_ffmpeg_args`;
+- `ffmpeg` must be on `PATH`, otherwise you get an explicit error.
 
-`_finish_fast_record` 关闭 stdin 并等待编码器退出；`close()` 的顺序保证编码完成后再销毁 Vulkan。
+`_finish_fast_record` closes stdin and waits for the encoder to exit; `close()` ordering guarantees encoding finishes before Vulkan is torn down.
 
 ## FrameServer
 
 ```python
-fs = FrameServer(MyScene)       # 一次 construct + build_timeline
+fs = FrameServer(MyScene)       # one construct + build_timeline
 fs.render_frame(t)              # O(1)
-fs.grab(t)                      # 渲染 + 读回
+fs.grab(t)                      # render + read back
 fs.save_frame(t, "f.png")
-fs.save_frame_async(t, "f.png") # PNG 编码/写盘在线程池
+fs.save_frame_async(t, "f.png") # PNG encode/write on a thread pool
 fs.flush()
 fs.close()
 ```
 
-- 默认隐藏窗口；
-- `render_at` 是单帧渲染，不依赖上一帧；
-- `save_frame_async` 用有界队列 + 线程池，主线程只做 GPU 读回。
+- the window is hidden by default;
+- `render_at` renders a single frame and does not depend on the previous one;
+- `save_frame_async` uses a bounded queue plus a thread pool, so the main thread only does GPU readback.
 
-## jobs=N 并行
+## jobs=N parallelism
 
-### 规划
+### Planning
 
 ```text
 _parallel_plan(scene, jobs)
-  ├─ _scene_token()              # 只用可 import 的 Scene 类
-  ├─ FrameServer(scene) 探测       # 一次 construct，拿 n_frames
-  ├─ 检查只开一个窗口
-  └─ 返回 {jobs, scene_ref, n_frames}
+  ├─ _scene_token()              # only importable Scene classes qualify
+  ├─ FrameServer(scene) probe    # one construct, read n_frames
+  ├─ check only one window exists
+  └─ return {jobs, scene_ref, n_frames}
 ```
 
-`jobs` 只对隐藏窗口、非 `count_only`、非 `segment` 生效；实例、lambda、函数内定义的类都会退回单进程。
+`jobs` only applies to hidden windows without `count_only` or `segment`; instances, lambdas and classes defined inside functions fall back to a single process.
 
-### 分块
+### Chunking
 
-`_record_worker.frame_block(n_frames, jobs, index)` 把帧区间切成连续块：前 `n_frames % jobs` 个 worker 多一帧，拼接后正好是完整序列。
+`_record_worker.frame_block(n_frames, jobs, index)` cuts the frame range into contiguous blocks: the first `n_frames % jobs` workers get one extra frame, so concatenation is exactly the full sequence.
 
-每个 worker：
+Each worker:
 
-1. 在自己的进程里 import 场景；
-2. 创建自己的隐藏 `MLWindow`；
-3. `FrameServer(scene)` 再跑一次 `construct()`；
-4. 只渲染自己那段帧；
-5. 写到 `seg_XXX.mp4`；
-6. 父进程用 ffmpeg concat 无损拼接。
+1. imports the scene in its own process;
+2. creates its own hidden `MLWindow`;
+3. runs `FrameServer(scene)` to `construct()` again;
+4. renders only its own frame range;
+5. writes `seg_XXX.mp4`;
+6. the parent joins the segments losslessly with ffmpeg concat.
 
-### 共享 prepare
+### Shared prepare
 
-每个 worker 仍然要重建 mobject（不可 pickle），但昂贵的纯数据可以只算一次：
+Each worker still has to rebuild mobjects (they cannot be pickled), but expensive pure data can be computed once:
 
 ```python
 class Film(Scene):
     @classmethod
     def prepare(cls):
-        return {"verts": build_terrain()}   # 可 pickle
+        return {"verts": build_terrain()}   # picklable
 
     def construct(self):
-        data = prepared()                   # 父进程算一次，worker 加载
+        data = prepared()                   # computed once in the parent, loaded here
         grid = shared_prepare("grid-v2", build_grid)
 ```
 
-- 父进程 `prepare()` 一次，写 pickle；
-- worker 通过 `prepared()` 加载；
-- `shared_prepare(key, builder, version=...)` 是带跨进程锁的通用磁盘缓存；
-- `RTM_PREPARE_DIR` 可指向持久缓存。
+- the parent runs `prepare()` once and writes a pickle;
+- workers load it through `prepared()`;
+- `shared_prepare(key, builder, version=...)` is a general on-disk cache with a cross-process lock;
+- `RTM_PREPARE_DIR` can point at a persistent cache.
 
-### 音频与字幕
+### Audio and subtitles
 
-worker 会把 `add_sound` 的 cue 和 `play(subcaption=...)` 写到 `.sounds.json` / `.subcaptions.json`；父进程在拼接后统一 mux 音频、生成 SRT。
+Workers write `add_sound` cues and `play(subcaption=...)` entries to `.sounds.json` / `.subcaptions.json`; the parent muxes audio and generates the SRT after concatenation.
 
-## 录制约束
+## Recording constraints
 
-- 一个进程只能有一个 `MLWindow`；并行靠多进程，不是多窗口。
-- `jobs=N` 的 worker 不执行每个动画的 `finish()` / `clean_up_from_scene()`；依赖这些副作用的场景请用 `jobs=None`。
-- fast record 的帧率固定 60；输出总是 1920×1080。
-- `cleanup=True` 只删除本次运行的临时输出，不删 `media/Tex` / `media/texts` 缓存。
+- one `MLWindow` per process; parallelism means multiple processes, not multiple windows.
+- workers with `jobs=N` do not run each animation's `finish()` / `clean_up_from_scene()`; if your scene depends on those side effects, use `jobs=None`.
+- fast record is fixed at 60 fps and always 1920×1080.
+- `cleanup=True` removes only this run's temporary output, never the `media/Tex` / `media/texts` caches.
 
-## 关键文件
+## Key files
 
-- `real_time_manim/record.py`：`fast_record_scene`、`record_scene`、`_parallel_plan`、`_fast_record_parallel`
-- `real_time_manim/_record_worker.py`：单个 worker 的帧块与编码
-- `real_time_manim/prepare.py`：`prepared`、`shared_prepare`
-- `real_time_manim/window/recording.py`：ffmpeg pipe、`_AutoRecord`
+- `real_time_manim/record.py`: `fast_record_scene`, `record_scene`, `_parallel_plan`, `_fast_record_parallel`
+- `real_time_manim/_record_worker.py`: per-worker frame blocks and encoding
+- `real_time_manim/prepare.py`: `prepared`, `shared_prepare`
+- `real_time_manim/window/recording.py`: ffmpeg pipe, `_AutoRecord`

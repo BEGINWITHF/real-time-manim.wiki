@@ -1,103 +1,105 @@
-# 08 缓存、性能与边界
+> **English** | [中文](ZH-08-Caching-and-Limits)
 
-## 缓存层次
+# 08 Caching, Performance & Limits
 
-RTM 的性能来自“不要每帧重做同一件事”，缓存分布在几层：
+## Cache layers
 
-| 缓存 | 位置 | 失效方式 |
+RTM's performance comes from not redoing the same work every frame. The caches live at several levels:
+
+| Cache | Location | Invalidated by |
 | --- | --- | --- |
-| 文本/公式编译 | manim `media/Tex`、`media/texts` | 内容变化 / `clear_tex_cache()` |
-| ImageMobject 纹理 | `mob._rtm_tex_cache` | `_rtm_tex_rev` / `_rtm_alpha_rev` |
-| 批量发送回放 | `_rtm_quad_run` / `_rtm_poly_run` | 几何、视口、颜色变化 |
-| Mesh 投影 | `MeshBatch._projected`、`_idx_key`、`_lit_key` | `mark_geometry_dirty()` / 视口变化 |
-| 静态层 | `MLWindow._static_layer` | 相机/背景/updater 变化 |
-| 3D 面着色 | `mob._rtm_shade_cache` | 几何/颜色/光源变化 |
+| text/math compilation | manim `media/Tex`, `media/texts` | content change / `clear_tex_cache()` |
+| ImageMobject textures | `mob._rtm_tex_cache` | `_rtm_tex_rev` / `_rtm_alpha_rev` |
+| batched emission | `_rtm_quad_run` / `_rtm_poly_run` | geometry, viewport or colour change |
+| mesh projection | `MeshBatch._projected`, `_idx_key`, `_lit_key` | `mark_geometry_dirty()` / viewport change |
+| static layer | `MLWindow._static_layer` | camera/background/updater change |
+| 3D face shading | `mob._rtm_shade_cache` | geometry/colour/light change |
 
-### 文本与公式
+### Text and math
 
-- 安装 `[typst]` extra 后，`MathTex` 走进程内 Typst 后端，无需 LaTeX；
-- 编译结果落在 manim 的 media 缓存；
-- 并行 worker 使用各自的私有 media 目录，避免 SVG/临时文件互相踩踏；
-- `restore_tex_cache` / `save_tex_cache` 可以在机器之间搬运编译缓存。
+- with the `[typst]` extra installed, `MathTex` uses an in-process Typst backend and needs no LaTeX;
+- compiled output lands in manim's media cache;
+- parallel workers get private media directories so SVGs and temp files cannot collide;
+- `restore_tex_cache` / `save_tex_cache` move a compilation cache between machines.
 
-### 图片
+### Images
 
-`send_image` 只对真正变化的纹理做重活：
+`send_image` only does real work for textures that actually changed:
 
-- 全透明图片先看 alpha，完全跳过像素处理；
-- 静态图片缓存 opaque RGBA buffer、digest 和 ctypes 拷贝；
-- 均匀 alpha 的 `set_opacity` 只改 quad opacity，不重写像素 alpha；
-- 逐像素 mask 仍会重新上传（相机帧依赖 revision 计数器）。
+- fully transparent images are skipped before any pixel work based on alpha;
+- static images cache the opaque RGBA buffer, digest and ctypes copy;
+- `set_opacity` with a uniform alpha only changes quad opacity instead of rewriting pixel alpha;
+- per-pixel masks are still re-uploaded (camera frames rely on revision counters).
 
-### Mesh
+### Meshes
 
-- `append_indexed` 的样本只投影唯一顶点一次；
-- 视口和几何不变时，投影、gather、index buffer 都会复用；
-- `mark_geometry_dirty()` 是手动失效入口。
+- `append_indexed` projects unique vertices once;
+- while viewport and geometry are unchanged, projection, gather and the index buffer are reused;
+- `mark_geometry_dirty()` is the manual invalidation hook.
 
-### 静态层
+### Static layer
 
-没有 updater 的根可以烘焙成一张纹理，之后每帧只画一个 image quad。它的代价是“像素冻结”，因此任何 updater（包括写别的对象的 updater）都会禁用烘焙。
+Roots without updaters can be baked into one texture, after which each frame draws a single image quad. The price is "frozen pixels", so any updater — including one that writes other objects — disables baking.
 
-## 性能模型
+## Performance model
 
-一帧的成本大致分为：
+A frame's cost roughly splits into:
 
 ```text
-CPU：遍历 paint units → 投影 → 填充 native 命令/顶点
-GPU：上传 → mesh → painter → images → post
-IO： 读回 → ffmpeg（录制时）
+CPU: walk paint units → project → fill native commands/vertices
+GPU: upload → mesh → painter → images → post
+IO:  readback → ffmpeg (while recording)
 ```
 
-几个经验值（1080p）：
+Some rules of thumb at 1080p:
 
-- 空的 `FrameServer.render_frame` 是毫秒级；
-- 文本/曲线密集场景主要受 CPU 发送器和顶点数影响；
-- 大网格的主要成本是 Python 投影 + 顶点上传，不是 draw call；
-- bloom/tonemap 是一个全屏拷贝 + 半分辨率 pass，1080p 约 0.4ms GPU；
-- `jobs=N` 不是线性加速：读回、编码、内存带宽和进程启动都会摊薄收益。
+- an empty `FrameServer.render_frame` is millisecond-scale;
+- text/curve-heavy scenes are dominated by CPU emitters and vertex counts;
+- large meshes cost mostly Python projection + vertex upload, not draw calls;
+- bloom/tonemap is one full-screen copy plus a half-resolution pass, about 0.4 ms of GPU at 1080p;
+- `jobs=N` is not linear: readback, encoding, memory bandwidth and process startup all eat into the gain.
 
-## 诊断
+## Diagnostics
 
-`RTM_DIAGNOSTICS=1` 每次 play 打一行：
+`RTM_DIAGNOSTICS=1` prints one line per play:
 
 ```text
 [rtm] play 3: 60f 0.42s | static=on mesh=0v tex_uploads=0 post=off
 ```
 
-含义：
+Meaning:
 
-- `static=on/off`：静态层是否参与；
-- `mesh=...v`：本 play 最大 mesh 顶点数，接近 262k/524k 时要注意；
-- `tex_uploads`：真实纹理上传次数；
-- `post=on/off`：后处理是否启用。
+- `static=on/off`: whether the static layer took part;
+- `mesh=...v`: peak mesh vertex count for this play; watch it near 262k/524k;
+- `tex_uploads`: real texture uploads;
+- `post=on/off`: whether post-processing is enabled.
 
-`RTM_AUTO_DEPTH_DEBUG=1` 会打印自动深度路径的根数与顶点数。
+`RTM_AUTO_DEPTH_DEBUG=1` prints root and vertex counts for the automatic depth path.
 
-## 硬约束
+## Hard constraints
 
-- **1920×1080@60**：分辨率、帧率写死；传其他值会被纠正并打印提示。
-- **一个进程一个窗口**：原生 Vulkan 状态是进程全局的；并行录制靠多进程。
-- **透明 mesh 无逐像素排序**：共面半透明仍按提交顺序。
-- **有状态动画**：`Rotate`、`SpeedModifier`、带 updater 的动画、依赖外部状态的自定义 `interpolate_mobject` 不能保证任意 seek 的纯函数语义。
-- **macOS**：需要 MoltenVK；新的 native 特性（bloom、lit mesh、painter depth）需在 mac 上做运行时验证。
-- **ffmpeg**：录制必须安装并在 `PATH`。
+- **1920×1080@60**: resolution and frame rate are fixed; other values are corrected with a notice.
+- **One window per process**: native Vulkan state is process-global; parallel recording uses multiple processes.
+- **No per-pixel transparency sort for meshes**: coplanar translucent geometry blends in submission order.
+- **Stateful animations**: `Rotate`, `SpeedModifier`, animations with updaters, and custom `interpolate_mobject` that depends on outside state cannot guarantee pure-function semantics for arbitrary seeks.
+- **macOS**: needs MoltenVK; newer native features (bloom, lit mesh, painter depth) should be validated at runtime on a Mac.
+- **ffmpeg**: required on `PATH` for recording.
 
-## 常见瓶颈
+## Common bottlenecks
 
-| 现象 | 常见原因 | 处理 |
+| Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| 大量文字很慢 | 每帧重复编译/发送字形 | 用缓存、减少每帧 `Text` 重建 |
-| 曲面很慢 | painter 逐面发送 | `MeshBatch.from_surface` / `RTM_AUTO_DEPTH` |
-| 录制帧数不对 | 用 `duration*fps` 估算 | 用 `Timeline.frame_times` |
-| 并行边界跳动 | H.264 I 帧量化噪声 | 用无损中间格式或比较同关键帧 |
-| 画面缺一半 | 顶点数超 `MAX_VERTICES` | 拆场景/减少 bezier 细分 |
-| mac 打不开 | 没有 MoltenVK | `brew install molten-vk` |
+| slow with lots of text | recompiling/re-sending glyphs every frame | use caches, avoid rebuilding `Text` per frame |
+| slow surfaces | painter submits faces one by one | `MeshBatch.from_surface` / `RTM_AUTO_DEPTH` |
+| wrong recorded frame count | estimating with `duration*fps` | use `Timeline.frame_times` |
+| visible seam between parallel chunks | H.264 I-frame quantisation | lossless intermediate, or compare on the same keyframe |
+| half the picture missing | vertex count above `MAX_VERTICES` | split the scene / reduce bezier subdivision |
+| won't start on mac | MoltenVK missing | `brew install molten-vk` |
 
-## 关键文件
+## Key files
 
-- `real_time_manim/render/image.py`：图片纹理缓存
-- `real_time_manim/window/core.py`：静态层、mesh 提交
-- `real_time_manim/window/play.py`：静态层准备、诊断行
-- `real_time_manim/render/util.py`：3D 着色缓存
-- `real_time_manim/util.py`：文本缓存工具
+- `real_time_manim/render/image.py`: image texture cache
+- `real_time_manim/window/core.py`: static layer, mesh submission
+- `real_time_manim/window/play.py`: static-layer preparation, diagnostics line
+- `real_time_manim/render/util.py`: 3D shading cache
+- `real_time_manim/util.py`: text cache helpers
