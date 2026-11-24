@@ -45,9 +45,9 @@ The first two rows are per-frame costs and scale with clip length. `Text` and th
 
 - **Machine**: Intel Core Ultra 7 356H (16C), Intel Arc integrated GPU, 31.4 GB RAM, Windows 11 26200, Python 3.12.4.
 - **Versions**: `real-time-manim` 2.0.12, ManimCE 0.21.0 (Cairo), same source tree.
-- **Workloads**: 1920×1080 @ 60 fps, 240 frames (4.0 s), single process, caches disabled. Each side runs the same shapes, fonts, colours and updaters; only the renderer differs.
+- **Workloads**: 1920×1080 @ 60 fps, 240 frames (4.0 s), single process; ManimCE caching is disabled (`disable_caching`), RTM runs with its normal in-process caches. Each side runs the same shapes, fonts, colours and updaters; only the renderer differs.
 - **Recording**: RTM uses `fast_record_scene` (hidden window, per-frame readback → ffmpeg); ManimCE uses `Scene.render` (Cairo → PyAV). Both encode H.264 at the same resolution and frame rate.
-- **Runs**: three passes per workload; the table reports the median. Spread on this laptop reaches ~2× for the lighter scenes, so treat a single row as indicative rather than exact.
+- **Runs**: three passes per workload; the table reports the median. Spread on this laptop can reach 2–3× for the lighter scenes when other work is running, so treat a single row as indicative rather than exact.
 - **Surface**: RTM painter and `MeshBatch` timings come from `FrameServer.render_frame` (no encode, median of 3 runs); CE's 4.5 s/frame is a single 60-frame render. This slightly disadvantages RTM (no encode in its figure) and is the conservative choice.
 
 ## Caveats
