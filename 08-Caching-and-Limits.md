@@ -103,3 +103,5 @@ Meaning:
 - `real_time_manim/window/play.py`: static-layer preparation, diagnostics line
 - `real_time_manim/render/util.py`: 3D shading cache
 - `real_time_manim/util.py`: text cache helpers
+
+> Measured speedups per scene type: [09 Performance by Scene Type](09-Performance).

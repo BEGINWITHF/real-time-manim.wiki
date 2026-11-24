@@ -11,6 +11,7 @@
 - [06 Recording & Parallelism](06-Recording)
 - [07 Meshes & 3D](07-Mesh-And-3D)
 - [08 Caching, Performance & Limits](08-Caching-and-Limits)
+- [09 Performance by Scene Type](09-Performance)
 
 **中文**
 
@@ -23,3 +24,4 @@
 - [06 录制与并行](ZH-06-Recording)
 - [07 网格与 3D](ZH-07-Mesh-And-3D)
 - [08 缓存、性能与边界](ZH-08-Caching-and-Limits)
+- [09 场景类型性能基准](ZH-09-Performance)

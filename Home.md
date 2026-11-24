@@ -37,6 +37,7 @@ swapchain → present / readback → ffmpeg / PNG
 | [06 Recording & Parallelism](06-Recording) | fast record, `FrameServer`, ffmpeg pipe, `jobs=N`, `prepare()` |
 | [07 Meshes & 3D](07-Mesh-And-3D) | `MeshBatch`, `MeshMobject`, indexed meshes, lighting, painter depth |
 | [08 Caching, Performance & Limits](08-Caching-and-Limits) | cache layers, performance model, hard constraints, diagnostics |
+| [09 Performance by Scene Type](09-Performance) | measured RTM-vs-CE speedups per workload, before/after, method |
 
 ## Key facts
 

@@ -103,3 +103,5 @@ IO： 读回 → ffmpeg（录制时）
 - `real_time_manim/window/play.py`：静态层准备、诊断行
 - `real_time_manim/render/util.py`：3D 着色缓存
 - `real_time_manim/util.py`：文本缓存工具
+
+> 各场景类型的实测加速比见 [09 场景类型性能基准](ZH-09-Performance)。

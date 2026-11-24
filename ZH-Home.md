@@ -37,6 +37,7 @@ swapchain → present / readback → ffmpeg / PNG
 | [06 录制与并行](ZH-06-Recording) | fast record、FrameServer、ffmpeg pipe、jobs、prepare |
 | [07 网格与 3D](ZH-07-Mesh-And-3D) | `MeshBatch`、`MeshMobject`、索引网格、光照、画家深度 |
 | [08 缓存、性能与边界](ZH-08-Caching-and-Limits) | 缓存层次、性能模型、硬约束、诊断 |
+| [09 场景类型性能基准](ZH-09-Performance) | 各负载实测 RTM vs CE 加速比、优化前后、测试方法 |
 
 ## 几个关键事实
 
