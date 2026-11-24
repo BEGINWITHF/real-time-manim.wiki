@@ -1,4 +1,4 @@
-﻿# RTM 运行原理
+# RTM 运行原理
 
 RTM（`real-time-manim`）是 ManimCE 的 **Vulkan 实时渲染后端**，不是 Manim 的分支。它保留 ManimCE 的 `Mobject` / `Animation` 数据模型，只替换“把场景画到屏幕上”的那一层。
 
@@ -31,7 +31,7 @@ swapchain → present / readback → ffmpeg / PNG
 | [02 运行模型](02-Runtime-Model) | `Scene` 生命周期、`MLWindow`、`play()`、调度模式 |
 | [03 时间线与帧寻址](03-Timeline) | `Timeline`、`begin/evaluate/finalize`、O(1) 取任意帧 |
 | [04 绘制队列与顺序](04-Paint-Pipeline) | CE 绘制顺序、z_index、3D 深度、静态层、命令列表 |
-| [05 原生 Vulkan 层](05-Native-Layer) | swapchain、MSAA、四条管线、深度、后处理、回读 |
+| [05 原生 Vulkan 层](05-Native-Layer) | swapchain、MSAA、原生管线、深度、后处理、回读 |
 | [06 录制与并行](06-Recording) | fast record、FrameServer、ffmpeg pipe、jobs、prepare |
 | [07 网格与 3D](07-Mesh-And-3D) | `MeshBatch`、`MeshMobject`、索引网格、光照、画家深度 |
 | [08 缓存、性能与边界](08-Caching-and-Limits) | 缓存层次、性能模型、硬约束、诊断 |

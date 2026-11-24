@@ -15,7 +15,7 @@ RTM 的性能来自“不要每帧重做同一件事”，缓存分布在几层�
 
 ### 文本与公式
 
-- `MathTex` 走进程内 Typst 后端，不依赖 LaTeX 安装；
+- 安装 `[typst]` extra 后，`MathTex` 走进程内 Typst 后端，无需 LaTeX；
 - 编译结果落在 manim 的 media 缓存；
 - 并行 worker 使用各自的私有 media 目录，避免 SVG/临时文件互相踩踏；
 - `restore_tex_cache` / `save_tex_cache` 可以在机器之间搬运编译缓存。
