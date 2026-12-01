@@ -2,75 +2,79 @@
 
 # 10 The llms.txt Strategy
 
-`llms.txt` is 37 lines, 3 KB and 20 links. It is the one document in the repository written for a model rather than a person, and the first file an agent is meant to read.
+`llms.txt` is 37 lines and 3 KB. The test it is written against is simple: **an agent that reads only this file should already write different code than one that read nothing.** This page walks through the file line by line, so you can see exactly what experience it hands over.
 
-## Why a third entry point
+## The summary clause by clause
 
-RTM has three audiences and, deliberately, three doors:
+The blockquote is one sentence with six facts in it. Each clause is there because an agent got it wrong without it.
 
-| Audience | Entry point | Size | Job |
-| --- | --- | --- | --- |
-| A person meeting the project | [`README.md`](https://github.com/Team-Axioviva/real-time-manim/blob/main/README.md) | one page + badges + translations | convince, then quick start |
-| A person learning the API | `RTM-Wiki/<locale>/` (145 files) | full manual, 351 clips | teach, page by page |
-| An agent | `llms.txt` → `RTM-Wiki/agent/` (17 files) | 3 KB → condensed reference | route, then answer from the right file |
+| Clause in `llms.txt` | What the agent now does | What it prevents |
+| --- | --- | --- |
+| "drives ManimCE's own Mobject/Animation model" | reuses every ManimCE shape, animation and colour instead of looking for RTM-specific equivalents | inventing an API, or assuming RTM is a fork with its own vocabulary |
+| "live 1920x1080@60 window" | stops asking for a resolution or frame rate | writing `MLWindow(960, 540)` and being surprised by `[rtm] forcing 1920x1080` |
+| "1.9–2.8x faster MP4 recording" | treats recording as the normal path, and quotes a range rather than a promise | claiming "10× faster", or avoiding the recorder because it sounds expensive |
+| "O(1) frame seeking" | reaches for `FrameServer` when it needs one frame, instead of rendering the film | rendering 300 frames to look at frame 240 |
+| "MathTex via an in-process Typst backend" | writes `MathTex` without a LaTeX install, and knows `Tex` is the one that still needs it | refusing to write formulas on a machine without TeX Live |
+| "A Python library (no manim CLI); import `real_time_manim`, never `import manim` first" | calls `fast_record_scene(...)` from a script; imports RTM before anything else | shelling out to `manim`, or splitting class identity by importing `manim` first |
 
-Pointing a model at the README wastes context on badges, install prose and eight translations; pointing it at the manual wastes it on 145 pages when the question concerns one method. `llms.txt` is neither: it is a **map with a short orientation note**, sized so that it and the agent reference fit comfortably in a context window alongside the code the agent is editing.
+The two sentences after it are routing, not facts: which of the three documents to open next, the precedence rule (**source tree > `RTM-Wiki/zh_CN/` > translations**), and where a bug report belongs (an issue with a minimal runnable `Scene`; a wiki error is a PR, not an issue).
 
-The format follows [llmstxt.org](https://llmstxt.org): an H1, a blockquote summary, then H2 sections whose entries are links with a one-line description.
+## What the agent walks away with
 
-## What is in it
+After reading the file once, these are the behaviours it has — before opening a single manual page:
 
-- **H1 + blockquote** — the whole project in one paragraph: Vulkan backend driving ManimCE's own `Mobject`/`Animation` model, live 1920×1080@60, 1.9–2.8× faster recording, O(1) frame seeking, `MathTex` through an in-process Typst backend. It also states the facts that break first: it is a library (no `manim` CLI), `import real_time_manim` must come before `import manim`, and `ffmpeg` is required to record.
-- **A routing paragraph** — which of the three doors to open next, and the precedence rule: on a documentation conflict, the source tree wins, then `RTM-Wiki/zh_CN/`, then the translations.
-- **Documentation** (8 links) — the agent reference and its domain files, the style spec, the gotchas catalogue, both human manuals, and this GitHub wiki.
-- **Getting Started** (5 links) — installation, quickstart, the three recording methods, and the ManimCE/ManimGL porting guides.
-- **Building Videos** (4 links) — the canonical scene shape, recipes, scene grammar, and the recorder APIs.
-- **Reporting Issues** (2 links) — the issue templates and the agent guidance for reproductions.
+1. **Import order** — `import real_time_manim` first; `import manim` silently replaces the bundled copy.
+2. **No CLI** — the entry points are functions: `fast_record_scene`, `record_scene`, `FrameServer`, `FramePreview`, `MLWindow`, `Timeline`.
+3. **The scene shape** — `MLWindow(...)` → `win.scene = self` → `win.play(...)` → `win.close()`; the last two are mandatory, `atexit` is only a fallback.
+4. **Output is fixed** at 1920×1080 @ 60 fps; asking for anything else is corrected with a printed notice.
+5. **Two recorders, two contracts** — `fast_record_scene` is hidden and frame-exact; `record_scene` shows a window and samples wall-clock frames.
+6. **Stills are cheap** — `FrameServer.save_frame(t, path)` renders one instant in ~10 ms; `FramePreview` is for scrubbing, not exporting.
+7. **Math without LaTeX** — `MathTex` works through the bundled Typst path; `Tex` still needs a TeX install.
+8. **ffmpeg is required** for video, and is not bundled.
+9. **One window per process** — parallelism is `jobs=N` (processes), not threads.
+10. **Where to look next** — `RTM-Wiki/agent/README.md` for constraints and the file map, then one domain file, then the code.
 
-## The rules it is written by
+Items 1–9 are the "gotchas" an agent otherwise learns by reading a 200-line error; item 10 is why the file is an index rather than a manual.
 
-1. **The summary carries the traps, not the feature list.** The blockquote exists to prevent the three failures that cost the most time — importing `manim` first, expecting a CLI, recording without `ffmpeg`.
-2. **Every path must resolve.** An index with a dead link is worse than no index: the agent silently falls back to guessing. Adding or renaming a doc page means editing one line here in the same commit.
-3. **The index does not explain.** No API signatures, no parameter tables, no code. Those live in `RTM-Wiki/agent/runtime.md` and friends; duplicating them here creates a second source of truth that drifts.
-4. **Order is read order.** Documents are listed in the order an agent should open them, not alphabetically.
-5. **Stable targets.** Entries point at files that rarely move (the agent reference, the manuals) rather than at individual manual pages, which are renamed by translation.
-6. **Three kilobytes is the budget.** If the file needs a table to explain itself, the content belongs in a wiki page — like this one.
+## The twenty lines
 
-## What it deliberately leaves out
+Each line is `- [Title](path): noun phrase`. The noun phrase is a **menu of what is inside**, not a sentence — enough to decide whether to spend a fetch on it.
 
-- **Generated API dumps.** The bundled ManimCE surface is 60k lines; a dump would be stale on the next release and unreadable in a context window.
-- **Per-page summaries of the 145-page manual.** That is the manual's own table of contents.
-- **Changelog and marketing.** An agent does not need the release narrative to render a scene.
-- **Translated text.** Agent-facing documents are English only, by convention, so there is exactly one wording to keep correct.
+| Section | Entries | What the agent uses them for |
+| --- | --- | --- |
+| Documentation | agent README, runtime, scene-camera, patterns, style, gotchas, both manuals, this wiki | pick the right reference; `gotchas` when something throws, `patterns` when it needs a scene skeleton |
+| Getting Started | installation, quickstart, recording methods, ManimCE/ManimGL guides | the canonical first scene; porting existing manim code |
+| Building Videos | quickstart, patterns, scenes, recorder APIs | the shape again (deliberately repeated, because it is the most-requested thing), then the detail |
+| Reporting Issues | issue templates, AGENTS.md | open the right template with a minimal reproduction instead of a vague bug |
 
-## How it is maintained
+Two deliberate repetitions: `Quickstart`, `patterns` and `scene-camera` appear under both "Getting Started"/"Documentation" and "Building Videos". The file is read by matching a task, not by reading top to bottom, so the same destination is allowed to appear under the task it answers.
 
-It is hand-edited, not generated. The loop is short:
+## The style it is written in
 
-1. add or rename a documentation page;
-2. add or fix one line in `llms.txt` (title, path, six-to-ten-word description);
-3. if the platform matrix, entry points or hard constraints changed, update the blockquote — it is the most-read paragraph in the repository;
-4. commit both together, so the index never points at something that does not exist yet.
+- **Trap first, feature second.** The only clause written as a prohibition is the one that silently corrupts behaviour: *"never `import manim` first"*.
+- **Numbers instead of adjectives.** `1.9–2.8x`, `1920x1080@60`, `O(1)` — a range, not "blazing fast".
+- **Noun phrases after the colon.** `recording methods: fast_record_scene vs record_scene, FrameServer, FramePreview` is a menu; the manual is where sentences live.
+- **Imperative for actions.** "Start with the agent-facing condensed reference", "pick the right one and fill it fully".
+- **Every line ends in a destination.** No entry describes something the reader cannot open in one fetch.
+- **One wording.** Agent-facing text is English only, so there is exactly one sentence to keep true.
 
-Every README (all eleven) links to it, and the PyPI page carries the same pointer, so the raw URL is the natural thing to hand to a model:
+## What is deliberately not in it
 
-```text
-https://raw.githubusercontent.com/Team-Axioviva/real-time-manim/main/llms.txt
-```
+- **API signatures and parameter tables** — they live in `RTM-Wiki/agent/*.md`, and duplicating them here would create a second source of truth that drifts.
+- **Per-page summaries of the 144-page manual** — that is the manual's own table of contents.
+- **Changelog, benchmarks, marketing** — none of it changes the code an agent writes.
+- **Translations** — one wording to maintain.
 
-There is no generator and no CI check for it today. The failure mode is therefore **drift, not breakage**: a stale sentence survives because nothing compares it to the source. When the Linux backend landed, the blockquote still said "Windows 10+/macOS" until someone read it — that is exactly the class of bug rule 3 above is meant to prevent.
+## The failure mode: drift, not breakage
 
-## How to use it
+There is no generator and no CI check. Every path in the file resolves (a dead link is worse than no index, because the agent falls back to guessing), but a *sentence* can go stale: when the Linux backend landed, the summary still said "Windows 10+/macOS" until it was read and corrected. That is the one maintenance rule that matters — **when the platform matrix, the entry points or the hard constraints change, the summary changes in the same commit.**
 
-1. Fetch `llms.txt` and read the blockquote first; it tells you whether this project can do the job at all.
-2. Open `RTM-Wiki/agent/README.md` for the constraints, entry points, file map and read order.
-3. Open the one domain file that matches the task (`runtime.md` for recorders, `scene-camera.md` for play/camera, `patterns.md` for a starting shape).
-4. Only then read code. The source tree is the final authority; the agent files are a condensed index into it.
+Adding a page is one line; renaming a page is editing that one line in the same commit. Nothing else in the file needs to move.
 
 ## Limits
 
 - It is an index, not a specification: if `llms.txt` and `real_time_manim/` disagree, the code is right.
-- It targets agents that follow links. A model that cannot fetch will get only the blockquote.
-- It is optimised for this repository's shape (one package, one manual, one condensed reference); a project with a different documentation structure should not copy the section names, only the idea of a small, curated map.
+- It assumes the model can follow links; a model that cannot fetch gets only the summary — which is why the summary carries the six facts that break first.
+- The section names fit this repository (one package, one manual, one condensed reference); another project should copy the idea, not the headings.
 
-> The condensed reference it points at is described in [02 Runtime Model](02-Runtime-Model); the recording paths it routes to are in [06 Recording & Parallelism](06-Recording).
+> The condensed reference it routes to is described in [02 Runtime Model](02-Runtime-Model); the recorder contracts it names are in [06 Recording & Parallelism](06-Recording).

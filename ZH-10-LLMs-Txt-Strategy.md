@@ -2,75 +2,79 @@
 
 # 10 llms.txt 的策略
 
-`llms.txt` 只有 37 行、3 KB、20 条链接。它是仓库里唯一一份**写给模型而不是人**的文档，也是 agent 应该打开的第一个文件。
+`llms.txt` 只有 37 行、3 KB。它面对的检验很简单：**只读这一个文件的 agent，写出来的代码应该和什么都没读的 agent 不一样。** 这一页逐行拆开它，让你看清它到底交出了哪些经验。
 
-## 为什么需要第三个入口
+## 摘要，一句一句拆
 
-RTM 有三类读者，于是刻意留了三扇门：
+blockquote 是一句话，里面塞了六个事实。每一个分句的存在，都是因为曾经有 agent 在没有它的时候写错了。
 
-| 读者 | 入口 | 体量 | 作用 |
-| --- | --- | --- | --- |
-| 刚接触项目的人 | [`README.md`](https://github.com/Team-Axioviva/real-time-manim/blob/main/README.md) | 一页 + 徽章 + 多语言 | 说服，然后快速上手 |
-| 学 API 的人 | `RTM-Wiki/<语言>/`（145 篇） | 完整手册，351 个示例 | 逐页教学 |
-| agent | `llms.txt` → `RTM-Wiki/agent/`（17 篇） | 3 KB → 浓缩参考 | 先指路，再让它在正确的文件里找答案 |
+| `llms.txt` 里的分句 | agent 读到之后会怎么做 | 它挡住了什么 |
+| --- | --- | --- |
+| 「drives ManimCE's own Mobject/Animation model」 | 直接复用 ManimCE 的形状、动画、颜色，不再去找 RTM 专有的等价物 | 自己发明 API，或误以为 RTM 是自带一套词汇的 fork |
+| 「live 1920x1080@60 window」 | 不再传分辨率或帧率 | 写 `MLWindow(960, 540)`，然后被 `[rtm] forcing 1920x1080` 顶回来 |
+| 「1.9–2.8x faster MP4 recording」 | 把录制当正常路径，并且引用区间而不是承诺 | 宣称「快 10 倍」，或因为听起来昂贵而绕开录制器 |
+| 「O(1) frame seeking」 | 需要某一帧时用 `FrameServer`，而不是渲染整片 | 为了看第 240 帧先渲染 300 帧 |
+| 「MathTex via an in-process Typst backend」 | 不做 LaTeX 安装也敢写 `MathTex`，同时知道 `Tex` 仍然需要 | 在没有 TeX Live 的机器上拒绝写公式 |
+| 「A Python library (no manim CLI); import `real_time_manim`, never `import manim` first」 | 在脚本里调 `fast_record_scene(...)`，并且先 import RTM | 去 shell 里敲 `manim`，或先 import `manim` 把类身份拆成两份 |
 
-把模型指向 README，它会把上下文浪费在徽章、安装说明和八种语言上；指向完整手册，又会为了一个方法读 145 页。`llms.txt` 两者都不是：它是一张**带简短导航说明的地图**，体量小到可以和 agent 参考一起塞进上下文，还留得下它正在修改的代码。
+后面两句不是事实而是路由：先开哪份文档、冲突时谁优先（**源码树 > `RTM-Wiki/zh_CN/` > 各种翻译**）、以及 bug 该报到哪里（issue + 最小可运行 `Scene`；wiki 错误走 PR 而不是 issue）。
 
-格式遵循 [llmstxt.org](https://llmstxt.org)：一个 H1、一段 blockquote 摘要，然后是按 H2 分节的链接列表，每条链接带一句说明。
+## agent 读完拿到了什么
 
-## 里面写了什么
+只读这一个文件，还没打开任何手册页，它就已经具备这十条行为：
 
-- **H1 + 摘要**——用一段话讲清整个项目：Vulkan 后端驱动 ManimCE 自己的 `Mobject`/`Animation` 模型、实时 1920×1080@60、录制快 1.9–2.8 倍、O(1) 跳帧、`MathTex` 走进程内 Typst。它同时写下**最先踩到的三个坑**：这是库不是 CLI、必须先 `import real_time_manim` 再 `import manim`、录制要有 `ffmpeg`。
-- **一段路由说明**——接下来该开哪扇门，以及冲突时的优先级：源码树 > `RTM-Wiki/zh_CN/` > 其它翻译。
-- **Documentation**（8 条）——agent 参考及其领域文件、风格规范、踩坑目录、两套人类手册、以及这个 GitHub wiki。
-- **Getting Started**（5 条）——安装、快速开始、三种录制方法、ManimCE/ManimGL 迁移指南。
-- **Building Videos**（4 条）——标准场景骨架、配方、场景语法、录制器 API。
-- **Reporting Issues**（2 条）——issue 模板，以及 agent 提交复现的要求。
+1. **import 顺序** —— 先 `import real_time_manim`；先 `import manim` 会悄悄替换掉内置副本。
+2. **没有 CLI** —— 入口是函数：`fast_record_scene`、`record_scene`、`FrameServer`、`FramePreview`、`MLWindow`、`Timeline`。
+3. **场景骨架** —— `MLWindow(...)` → `win.scene = self` → `win.play(...)` → `win.close()`；后两步是必需的，`atexit` 只是兜底。
+4. **输出固定** 1920×1080 @ 60 fps，传别的会被纠正并打印提示。
+5. **两个录制器，两种契约** —— `fast_record_scene` 隐藏窗口、帧精确；`record_scene` 弹窗、按墙钟采样。
+6. **抓单帧很便宜** —— `FrameServer.save_frame(t, path)` 约 10 ms 出一张；`FramePreview` 用来拖看，不是用来导出的。
+7. **不用 LaTeX 也能写公式** —— `MathTex` 走内置 Typst；`Tex` 仍然要装 TeX。
+8. **录视频必须有 ffmpeg**，而且不随包安装。
+9. **一个进程一个窗口** —— 并行是 `jobs=N`（多进程），不是多线程。
+10. **下一步去哪** —— 先 `RTM-Wiki/agent/README.md` 看约束和文件地图，再读对应的单个领域文件，最后才读代码。
 
-## 编写它的规则
+前九条是那种「不读就得靠一条 200 行报错才学会」的坑；第十条解释了为什么这个文件是索引而不是手册。
 
-1. **摘要写坑，不写功能清单。** blockquote 的存在是为了挡掉三个最耗时的错误——先 import `manim`、以为有 CLI、没装 `ffmpeg` 就录。
-2. **每条路径都必须能解析。** 索引里出现死链比没有索引更糟：agent 会悄悄退化成猜测。新增或改名一个文档页，就要在同一次提交里改这一行。
-3. **索引不解释。** 不放 API 签名、不放参数表、不放代码。它们在 `RTM-Wiki/agent/runtime.md` 之类的文件里；在这里复述只会多出第二个会漂移的事实来源。
-4. **顺序就是阅读顺序。** 按 agent 应该打开的先后排列，不按字母。
-5. **指向稳定的目标。** 链接指向很少移动的文件（agent 参考、手册），而不是容易被翻译改名的单页。
-6. **3 KB 是预算。** 如果这个文件需要一张表来解释自己，那内容就该搬到 wiki 里——比如这一页。
+## 那二十行
+
+每一行都是 `- [标题](路径)：名词短语`。冒号后面是**里面有什么的菜单**，不是句子——够用来判断值不值得花一次 fetch。
+
+| 分节 | 条目 | agent 拿它做什么 |
+| --- | --- | --- |
+| Documentation | agent README、runtime、scene-camera、patterns、style、gotchas、两套手册、这个 wiki | 挑对参考；抛异常时查 `gotchas`，要场景骨架时查 `patterns` |
+| Getting Started | 安装、快速开始、三种录制方法、ManimCE/ManimGL 指南 | 第一个能跑的场景；把已有的 manim 代码迁过来 |
+| Building Videos | quickstart、patterns、scenes、录制器 API | 再给一次骨架（刻意重复，因为被问得最多），然后才是细节 |
+| Reporting Issues | issue 模板、AGENTS.md | 用最小复现开对模板，而不是一句「不 work」 |
+
+有两处刻意重复：`Quickstart`、`patterns`、`scene-camera` 同时出现在「Getting Started」/「Documentation」和「Building Videos」下面。这个文件是按任务命中来读的，不是从头读到尾，所以同一个目标可以出现在它所回答的那个任务下。
+
+## 它用的风格
+
+- **先说坑，再说功能。** 唯一写成禁令的分句，是那个会静默破坏行为的：*"never `import manim` first"*。
+- **写数字，不写形容词。** `1.9–2.8x`、`1920x1080@60`、`O(1)`——是区间，不是「极速」。
+- **冒号后是名词短语。** `recording methods: fast_record_scene vs record_scene, FrameServer, FramePreview` 是菜单；成句的地方在手册里。
+- **动词开头写动作。** 「Start with the agent-facing condensed reference」「pick the right one and fill it fully」。
+- **每行都落在一个可打开的目的地。** 没有任何一条描述了读者一次 fetch 打不开的东西。
+- **只有一种措辞。** agent 文档只写英文，于是只有一句话需要保持正确。
 
 ## 刻意不放的东西
 
-- **生成的 API 清单。** 内嵌的 ManimCE 接口有数万行，清单在下个版本就过期，而且塞不进上下文。
-- **145 页手册的逐页摘要。** 那是手册自己的目录。
-- **更新日志和宣传语。** 渲染一个场景不需要知道发布故事。
-- **译文。** agent 文档按约定只写英文，这样只有一份措辞需要保持正确。
+- **API 签名和参数表** —— 它们在 `RTM-Wiki/agent/*.md` 里；在这里复述会多出第二个会漂移的事实来源。
+- **144 页手册的逐页摘要** —— 那是手册自己的目录。
+- **更新日志、基准数字、宣传语** —— 没有一条会改变 agent 写出的代码。
+- **译文** —— 只有一种措辞要维护。
 
-## 维护方式
+## 失效方式是漂移，不是断链
 
-它是**手写**的，不是生成的。循环很短：
+没有生成器，也没有 CI 检查。文件里每条路径都能解析（死链比没有索引更糟，因为 agent 会退化成猜测），但**句子**会过期：Linux 后端落地时，摘要里还写着「Windows 10+/macOS」，直到有人读到才改。所以真正要紧的维护规则只有一条——**平台矩阵、入口或硬约束变了，摘要要在同一次提交里一起改。**
 
-1. 新增或重命名一个文档页；
-2. 在 `llms.txt` 里加/改一行（标题、路径、6–10 个词的说明）；
-3. 如果平台矩阵、入口或硬约束变了，改摘要——它是全仓库被读得最多的一段；
-4. 两者一起提交，索引永远不会指向一个还不存在的东西。
-
-十一个 README 和 PyPI 页面都指向它，所以把 raw 地址丢给模型是最自然的用法：
-
-```text
-https://raw.githubusercontent.com/Team-Axioviva/real-time-manim/main/llms.txt
-```
-
-目前没有生成器，也没有针对它的 CI 检查。因此它的失效方式是**漂移而不是断链**：一句过期的话会一直留着，因为没有东西拿它和源码对照。Linux 后端落地时，摘要里还写着「Windows 10+/macOS」，直到有人读到才改——这正是上面第 3 条规则想避免的那类 bug。
-
-## 怎么用
-
-1. 先取 `llms.txt`，读 blockquote：它直接告诉你这个项目能不能干这件事。
-2. 打开 `RTM-Wiki/agent/README.md`：约束、入口、文件地图、建议阅读顺序。
-3. 打开与任务对应的那一个领域文件（录制看 `runtime.md`，play/相机看 `scene-camera.md`，起步看 `patterns.md`）。
-4. 最后才读代码。源码树是最终权威，agent 文件只是指向它的浓缩索引。
+加一个页面是加一行；重命名一个页面是在同一次提交里改那一行。文件里其它东西都不用动。
 
 ## 局限
 
 - 它是索引不是规范：`llms.txt` 和 `real_time_manim/` 冲突时，代码是对的。
-- 它依赖模型会跟随链接；不能联网取文件的模型只能拿到 blockquote。
-- 它针对的是本仓库的形态（一个包、一套手册、一份浓缩参考）。文档结构不同的项目不该照抄分节名，只该借用「一小张人工维护的地图」这个想法。
+- 它假设模型会跟随链接；不能联网取文件的模型只拿得到摘要——所以摘要把最先炸的六个事实写在里面。
+- 分节名贴合的是本仓库的形态（一个包、一套手册、一份浓缩参考）；别的项目该借的是这个想法，不是这些标题。
 
-> 它指向的浓缩参考在 [02 运行时模型](ZH-02-Runtime-Model) 里展开；它路由到的录制路径见 [06 录制与并行](ZH-06-Recording)。
+> 它路由到的浓缩参考在 [02 运行时模型](ZH-02-Runtime-Model) 展开；它点名的录制契约见 [06 录制与并行](ZH-06-Recording)。
