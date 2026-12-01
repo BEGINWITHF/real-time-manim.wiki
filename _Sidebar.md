@@ -12,6 +12,7 @@
 - [07 Meshes & 3D](07-Mesh-And-3D)
 - [08 Caching, Performance & Limits](08-Caching-and-Limits)
 - [09 Performance by Scene Type](09-Performance)
+- [10 The llms.txt Strategy](10-LLMs-Txt-Strategy)
 
 **中文**
 
@@ -25,3 +26,4 @@
 - [07 网格与 3D](ZH-07-Mesh-And-3D)
 - [08 缓存、性能与边界](ZH-08-Caching-and-Limits)
 - [09 场景类型性能基准](ZH-09-Performance)
+- [10 llms.txt 的策略](ZH-10-LLMs-Txt-Strategy)

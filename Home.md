@@ -38,6 +38,7 @@ swapchain → present / readback → ffmpeg / PNG
 | [07 Meshes & 3D](07-Mesh-And-3D) | `MeshBatch`, `MeshMobject`, indexed meshes, lighting, painter depth |
 | [08 Caching, Performance & Limits](08-Caching-and-Limits) | cache layers, performance model, hard constraints, diagnostics |
 | [09 Performance by Scene Type](09-Performance) | measured RTM-vs-CE speedups per workload, before/after, method |
+| [10 The llms.txt Strategy](10-LLMs-Txt-Strategy) | the one file written for a model: structure, rules, maintenance, and why it is not a second manual |
 
 ## Key facts
 
