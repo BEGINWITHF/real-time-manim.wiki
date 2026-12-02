@@ -40,12 +40,28 @@ Items 1–9 are the "gotchas" an agent otherwise learns by reading a 200-line er
 
 Each line is `- [Title](path): noun phrase`. The noun phrase is a **menu of what is inside**, not a sentence — enough to decide whether to spend a fetch on it.
 
-| Section | Entries | What the agent uses them for |
-| --- | --- | --- |
-| Documentation | agent README, runtime, scene-camera, patterns, style, gotchas, both manuals, this wiki | pick the right reference; `gotchas` when something throws, `patterns` when it needs a scene skeleton |
-| Getting Started | installation, quickstart, recording methods, ManimCE/ManimGL guides | the canonical first scene; porting existing manim code |
-| Building Videos | quickstart, patterns, scenes, recorder APIs | the shape again (deliberately repeated, because it is the most-requested thing), then the detail |
-| Reporting Issues | issue templates, AGENTS.md | open the right template with a minimal reproduction instead of a vague bug |
+| # | Section | Entry | Destination | What the agent gets |
+| ---: | --- | --- | --- | --- |
+| 1 | Documentation | Agent wiki (start here) | `RTM-Wiki/agent/README.md` | facts, hard constraints, entry points, file map, read order |
+| 2 | Documentation | Runtime | `RTM-Wiki/agent/runtime.md` | install, `MLWindow`, the recorders, `Timeline` |
+| 3 | Documentation | Scenes & cameras | `RTM-Wiki/agent/scene-camera.md` | scene lifecycle, `play`/`wait`, cameras, config |
+| 4 | Documentation | Recipes & patterns | `RTM-Wiki/agent/patterns.md` | runnable `construct()` skeletons |
+| 5 | Documentation | Style spec | `RTM-Wiki/agent/style.md` | measured 3b1b values and the editable table behind them |
+| 6 | Documentation | Gotchas & error catalogue | `RTM-Wiki/agent/gotchas.md` | error → cause → fix |
+| 7 | Documentation | Human manual (zh_CN) | `RTM-Wiki/zh_CN/README.md` | 144 pages; the source of truth |
+| 8 | Documentation | Human manual (en_US) | `RTM-Wiki/en_US/README.md` | the same manual in English |
+| 9 | Documentation | Source-level walkthrough | this GitHub wiki | the 10-chapter internals tour |
+| 10 | Getting Started | Installation | `RTM-Wiki/en_US/00-Getting-Started/01-Installation.md` | pip, MoltenVK, ffmpeg, the Typst extra |
+| 11 | Getting Started | Quickstart | `…/02-Quickstart.md` | first scene, live window, first MP4 |
+| 12 | Getting Started | Recording methods | `…/03-Recording-Methods.md` | fast vs live, `FrameServer`, `FramePreview` |
+| 13 | Getting Started | ManimCE users' guide | `…/04-ManimCE-Users-Guide.md` | porting existing manim code |
+| 14 | Getting Started | ManimGL users' guide | `…/05-ManimGL-Users-Guide.md` | porting from ManimGL |
+| 15 | Building Videos | Quickstart | `…/02-Quickstart.md` | the canonical shape, again |
+| 16 | Building Videos | Recipes & patterns | `RTM-Wiki/agent/patterns.md` | the skeletons, again |
+| 17 | Building Videos | Scenes & cameras | `RTM-Wiki/agent/scene-camera.md` | play grammar, sections, subcaptions |
+| 18 | Building Videos | Record to MP4 | `RTM-Wiki/agent/runtime.md` | execution modes and recorder APIs |
+| 19 | Reporting Issues | Issue templates | `.github/ISSUE_TEMPLATE/` | five templates; pick the right one |
+| 20 | Reporting Issues | Agent guidance for issues | `AGENTS.md` | minimal reproduction, environment, `gh` command |
 
 Two deliberate repetitions: `Quickstart`, `patterns` and `scene-camera` appear under both "Getting Started"/"Documentation" and "Building Videos". The file is read by matching a task, not by reading top to bottom, so the same destination is allowed to appear under the task it answers.
 

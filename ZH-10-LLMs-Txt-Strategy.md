@@ -40,12 +40,28 @@ blockquote 是一句话，里面塞了六个事实。每一个分句的存在，
 
 每一行都是 `- [标题](路径)：名词短语`。冒号后面是**里面有什么的菜单**，不是句子——够用来判断值不值得花一次 fetch。
 
-| 分节 | 条目 | agent 拿它做什么 |
-| --- | --- | --- |
-| Documentation | agent README、runtime、scene-camera、patterns、style、gotchas、两套手册、这个 wiki | 挑对参考；抛异常时查 `gotchas`，要场景骨架时查 `patterns` |
-| Getting Started | 安装、快速开始、三种录制方法、ManimCE/ManimGL 指南 | 第一个能跑的场景；把已有的 manim 代码迁过来 |
-| Building Videos | quickstart、patterns、scenes、录制器 API | 再给一次骨架（刻意重复，因为被问得最多），然后才是细节 |
-| Reporting Issues | issue 模板、AGENTS.md | 用最小复现开对模板，而不是一句「不 work」 |
+| # | 分节 | 条目 | 指向 | agent 拿它做什么 |
+| ---: | --- | --- | --- | --- |
+| 1 | Documentation | Agent wiki（从这里开始） | `RTM-Wiki/agent/README.md` | 事实、硬约束、入口、文件地图、阅读顺序 |
+| 2 | Documentation | Runtime | `RTM-Wiki/agent/runtime.md` | 安装、`MLWindow`、录制器、`Timeline` |
+| 3 | Documentation | Scenes & cameras | `RTM-Wiki/agent/scene-camera.md` | 场景生命周期、`play`/`wait`、相机、config |
+| 4 | Documentation | Recipes & patterns | `RTM-Wiki/agent/patterns.md` | 可直接跑的 `construct()` 骨架 |
+| 5 | Documentation | Style spec | `RTM-Wiki/agent/style.md` | 实测的 3b1b 取值，以及背后的可编辑参数表 |
+| 6 | Documentation | Gotchas 与错误目录 | `RTM-Wiki/agent/gotchas.md` | 报错 → 原因 → 修法 |
+| 7 | Documentation | 人类手册（zh_CN） | `RTM-Wiki/zh_CN/README.md` | 144 页；事实来源 |
+| 8 | Documentation | 人类手册（en_US） | `RTM-Wiki/en_US/README.md` | 同一本手册的英文版 |
+| 9 | Documentation | 源码级讲解 | 本 GitHub wiki | 10 章内部机制导览 |
+| 10 | Getting Started | 安装 | `RTM-Wiki/en_US/00-Getting-Started/01-Installation.md` | pip、MoltenVK、ffmpeg、Typst 扩展 |
+| 11 | Getting Started | 快速开始 | `…/02-Quickstart.md` | 第一个场景、实时窗口、第一个 MP4 |
+| 12 | Getting Started | 三种录制方法 | `…/03-Recording-Methods.md` | fast vs live、`FrameServer`、`FramePreview` |
+| 13 | Getting Started | ManimCE 用户指南 | `…/04-ManimCE-Users-Guide.md` | 迁移已有 manim 代码 |
+| 14 | Getting Started | ManimGL 用户指南 | `…/05-ManimGL-Users-Guide.md` | 从 ManimGL 迁移 |
+| 15 | Building Videos | 快速开始 | `…/02-Quickstart.md` | 标准场景骨架，再给一次 |
+| 16 | Building Videos | 配方 | `RTM-Wiki/agent/patterns.md` | 骨架，再给一次 |
+| 17 | Building Videos | 场景与相机 | `RTM-Wiki/agent/scene-camera.md` | play 语法、sections、subcaption |
+| 18 | Building Videos | 录成 MP4 | `RTM-Wiki/agent/runtime.md` | 执行模式与录制器 API |
+| 19 | Reporting Issues | issue 模板 | `.github/ISSUE_TEMPLATE/` | 五个模板，挑对的那个 |
+| 20 | Reporting Issues | 给 agent 的 issue 指引 | `AGENTS.md` | 最小复现、环境信息、`gh` 命令 |
 
 有两处刻意重复：`Quickstart`、`patterns`、`scene-camera` 同时出现在「Getting Started」/「Documentation」和「Building Videos」下面。这个文件是按任务命中来读的，不是从头读到尾，所以同一个目标可以出现在它所回答的那个任务下。
 
