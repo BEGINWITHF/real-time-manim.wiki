@@ -2,7 +2,7 @@
 
 # 09 Performance by Scene Type
 
-RTM is not uniformly N× faster. A scene made of 9,800 surface faces and a scene made of 10 labels stress different parts of the stack, and the gap against ManimCE depends on which part dominates. This page measures one representative workload per scene type on the same machine.
+RTM is not uniformly N× faster. A scene made of 9,800 surface faces and a scene made of 10 labels stress different parts of the stack, and the gap against ManimCE depends on which part dominates. This page measures one representative workload per scene type on two machines — a Windows/Arc laptop (the reference table) and a fanless Apple M4 Air (below).
 
 ## RTM vs. ManimCE
 
