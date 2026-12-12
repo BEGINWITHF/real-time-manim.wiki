@@ -120,7 +120,7 @@ Python 3.12.4，2026-11）。两列都是**默认设置**；比例是 **ManimCE 
 
 ## 测试方法
 
-- **机器**：全部来自同一台笔记本——Intel Core Ultra 7 356H（16C）、Intel Arc 核显。主表是 NixOS 下的 **X11** 会话（不是下面那次 XWayland）、Python 3.14.10、ffmpeg 9.0.2、`real-time-manim` 2.0.13；Windows 参考表是 Windows 11 26200、Python 3.12.4、RTM 2.0.12。M4 数字来自一台 MacBook Air。上面的 macOS M4 数字来自另一台机器上的同一套脚本。Linux 数字来自同一台笔记本运行 NixOS（niri 26.04，走 XWayland）、Python 3.14、ffmpeg 9.0.2、RTM `perf/linux-pipe-overlap`（PR #105）和 ManimCE 0.21.0。
+- **机器**：Linux 与 Windows 的测量来自同一台笔记本——Intel Core Ultra 7 356H（16C）、Intel Arc 核显。主表是这台机器在 NixOS 下的 **X11** 会话（不是下面那次 XWayland）、Python 3.14.10、ffmpeg 9.0.2、`real-time-manim` 2.0.13；Windows 参考表是 Windows 11 26200、Python 3.12.4、RTM 2.0.12。M4 数字来自另一台 MacBook Air。上面的 macOS M4 数字来自另一台机器上的同一套脚本。Linux 数字来自同一台笔记本运行 NixOS（niri 26.04，走 XWayland）、Python 3.14、ffmpeg 9.0.2、RTM `perf/linux-pipe-overlap`（PR #105）和 ManimCE 0.21.0。
 - **脚本**：仓库里的 `scripts/bench/`——表中每一行对应的场景类型、图片和曲面用例，可在别的机器上重跑。
 - **版本**：主表是 `real-time-manim` 2.0.13，Windows 参考表是 2.0.12；两者都是 ManimCE 0.21.0（Cairo），同一份源码树。Linux 的 CE 侧固定 Pillow 11.3.0：ManimCE 0.21 调用 `Image.fromarray(..., mode=...)`，Pillow 13 已移除该参数，图片行在任何系统上都会失败。
 - **负载**：1920×1080 @ 60 fps，240 帧（4.0 秒），单进程；关闭 ManimCE 的缓存（`disable_caching`），RTM 使用正常的进程内缓存。两边使用相同的图形、字体、颜色和 updater，只有渲染器不同。
