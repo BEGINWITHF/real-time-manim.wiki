@@ -2,7 +2,7 @@
 
 # 09 Performance by Scene Type
 
-RTM is not uniformly N× faster. A scene made of 9,800 surface faces and a scene made of 10 labels stress different parts of the stack, and the gap against ManimCE depends on which part dominates. This page measures one representative workload per scene type on four machines. The **main table** is the latest full run — four configurations (each engine's defaults and its best tuning) interleaved on one Linux box — followed by the Windows/Arc reference table (RTM 2.0.12), a fanless Apple M4 Air, and an earlier Linux/XWayland run. Every table states which number is divided by which.
+RTM is not uniformly N× faster. A scene made of 9,800 surface faces and a scene made of 10 labels stress different parts of the stack, and the gap against ManimCE depends on which part dominates. This page measures one representative workload per scene type on three machines — four runs, because the Linux laptop appears twice (an earlier XWayland session and today's X11 one). The **main table** is the latest full run: four configurations (each engine's defaults and its best tuning) interleaved on that laptop. It is followed by the Windows/Arc reference table (RTM 2.0.12), a fanless Apple M4 Air, and the earlier Linux/XWayland run. Every table states which number is divided by which.
 
 ## RTM vs. ManimCE
 
@@ -160,7 +160,7 @@ The first two rows are per-frame costs and scale with clip length. `Text` and th
 
 ## Method
 
-- **Machine**: the main table was measured on Linux/X11 (16 cores, Intel PTL iGPU, Python 3.14.10, ffmpeg 9.0.2, `real-time-manim` 2.0.13). The Windows reference table is a separate run on an Intel Core Ultra 7 356H (16C), Intel Arc iGPU, 31.4 GB RAM, Windows 11 26200, Python 3.12.4. The macOS M4 numbers above come from the same harness on a different machine, not from this one. The Linux numbers are the same laptop running NixOS (niri 26.04 through XWayland), Python 3.14, ffmpeg 9.0.2, RTM `perf/linux-pipe-overlap` (PR #105) and ManimCE 0.21.0.
+- **Machine**: all runs are on the same laptop — Intel Core Ultra 7 356H (16C), Intel Arc iGPU. The main table is NixOS with an **X11** session (not the XWayland one below), Python 3.14.10, ffmpeg 9.0.2, `real-time-manim` 2.0.13; the Windows reference table is Windows 11 26200, Python 3.12.4, RTM 2.0.12. The M4 numbers come from an Apple MacBook Air. The macOS M4 numbers above come from the same harness on a different machine, not from this one. The Linux numbers are the same laptop running NixOS (niri 26.04 through XWayland), Python 3.14, ffmpeg 9.0.2, RTM `perf/linux-pipe-overlap` (PR #105) and ManimCE 0.21.0.
 - **Harness**: `scripts/bench/` in the repository — the scene-type, image and surface cases behind every row, so the table can be re-run on another machine.
 - **Versions**: the main table is `real-time-manim` 2.0.13; the Windows reference table is 2.0.12. ManimCE 0.21.0 (Cairo) on both, from the same source tree. The Linux CE side pins Pillow 11.3.0: ManimCE 0.21 calls `Image.fromarray(..., mode=...)`, which Pillow 13 removed, so image rows fail on 13 regardless of OS.
 - **Workloads**: 1920×1080 @ 60 fps, 240 frames (4.0 s), single process; ManimCE caching is disabled (`disable_caching`), RTM runs with its normal in-process caches. Each side runs the same shapes, fonts, colours and updaters; only the renderer differs.

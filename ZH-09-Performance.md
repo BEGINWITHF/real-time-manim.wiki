@@ -2,7 +2,7 @@
 
 # 09 场景类型性能基准
 
-RTM 的加速不是固定倍数。9,800 个曲面片和 10 行文字压的是完全不同的链路，和 ManimCE 的差距取决于哪一段是瓶颈。这一页给出四种机器上的逐行测量。**主表是最近一次完整测量**：同一台 Linux 机器上，两个引擎各跑默认与最优四种配置，一个场景的四种配置背靠背执行；后面依次是 Windows/Arc 参考表（RTM 2.0.12）、无风扇 Apple M4 Air，以及更早一次 Linux（XWayland）测量。每张表都写明是谁除以谁。
+RTM 的加速不是固定倍数。9,800 个曲面片和 10 行文字压的是完全不同的链路，和 ManimCE 的差距取决于哪一段是瓶颈。这一页给出三台机器上的**四次**测量——Linux 笔记本出现了两次（更早的 XWayland 会话、今天的 X11 会话）。**主表是最近一次完整测量**：同一台笔记本上，两个引擎各跑默认与最优四种配置，一个场景的四种配置背靠背执行；后面依次是 Windows/Arc 参考表（RTM 2.0.12）、无风扇 Apple M4 Air，以及更早一次 Linux（XWayland）测量。每张表都写明是谁除以谁。
 
 ## RTM vs. ManimCE
 
@@ -128,7 +128,7 @@ ManimCE 0.21 的图片路径调用 `PIL.Image.fromarray(..., mode="RGBA")`，Pil
 
 ## 测试方法
 
-- **机器**：主表在 Linux/X11（16 核、Intel PTL 核显、Python 3.14.10、ffmpeg 9.0.2、`real-time-manim` 2.0.13）上测得。Windows 参考表是另一次运行：Intel Core Ultra 7 356H（16C）、Intel Arc 核显、31.4 GB 内存、Windows 11 26200、Python 3.12.4。上面的 macOS M4 数字来自另一台机器上的同一套脚本。Linux 数字来自同一台笔记本运行 NixOS（niri 26.04，走 XWayland）、Python 3.14、ffmpeg 9.0.2、RTM `perf/linux-pipe-overlap`（PR #105）和 ManimCE 0.21.0。
+- **机器**：全部来自同一台笔记本——Intel Core Ultra 7 356H（16C）、Intel Arc 核显。主表是 NixOS 下的 **X11** 会话（不是下面那次 XWayland）、Python 3.14.10、ffmpeg 9.0.2、`real-time-manim` 2.0.13；Windows 参考表是 Windows 11 26200、Python 3.12.4、RTM 2.0.12。M4 数字来自一台 MacBook Air。上面的 macOS M4 数字来自另一台机器上的同一套脚本。Linux 数字来自同一台笔记本运行 NixOS（niri 26.04，走 XWayland）、Python 3.14、ffmpeg 9.0.2、RTM `perf/linux-pipe-overlap`（PR #105）和 ManimCE 0.21.0。
 - **脚本**：仓库里的 `scripts/bench/`——表中每一行对应的场景类型、图片和曲面用例，可在别的机器上重跑。
 - **版本**：主表是 `real-time-manim` 2.0.13，Windows 参考表是 2.0.12；两者都是 ManimCE 0.21.0（Cairo），同一份源码树。Linux 的 CE 侧固定 Pillow 11.3.0：ManimCE 0.21 调用 `Image.fromarray(..., mode=...)`，Pillow 13 已移除该参数，图片行在任何系统上都会失败。
 - **负载**：1920×1080 @ 60 fps，240 帧（4.0 秒），单进程；关闭 ManimCE 的缓存（`disable_caching`），RTM 使用正常的进程内缓存。两边使用相同的图形、字体、颜色和 updater，只有渲染器不同。
